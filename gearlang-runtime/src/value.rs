@@ -10,6 +10,7 @@ pub enum Value {
     Null,
     Struct { name: String, fields: HashMap<String, Value> },
     Array(Vec<Value>),
+}
 
 impl Value {
     pub fn type_name(&self) -> &'static str {
