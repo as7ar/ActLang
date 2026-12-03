@@ -224,6 +224,66 @@ impl Interpreter {
                 Ok(value)
             }
 
+            ExpressionKind::StructLiteral { name, fields } => {
+                let Some(definitions) = self.structs.get(name).cloned() else {
+                    return Err(RuntimeError::new(
+                        format!("Unknown struct: {name}"),
+                        expression.span,
+                    ));
+                };
+
+                let mut values = HashMap::new();
+
+                for (field_name, field_expression) in fields {
+                    let Some(definition) = definitions
+                        .iter()
+                        .find(|field| field.name == *field_name)
+                    else {
+                        return Err(RuntimeError::new(
+                            format!("Unknown struct field: {field_name}"),
+                            expression.span,
+                        ));
+                    };
+
+                    if values.contains_key(field_name) {
+                        return Err(RuntimeError::new(
+                            format!("Duplicate struct field: {field_name}"),
+                            expression.span,
+                        ));
+                    }
+
+                    let value = self.evaluate(field_expression)?;
+
+                    if !Self::matches_type(&definition.ty, &value) {
+                        return Err(RuntimeError::new(
+                            format!(
+                                "Invalid value for field '{}': expected '{}', received '{}'",
+                                field_name,
+                                Self::type_name(&definition.ty),
+                                value.type_name()
+                            ),
+                            expression.span,
+                        ));
+                    }
+
+                    values.insert(field_name.clone(), value);
+                }
+
+                for definition in &definitions {
+                    if !values.contains_key(&definition.name) {
+                        return Err(RuntimeError::new(
+                            format!("Missing struct field: {}", definition.name),
+                            expression.span,
+                        ));
+                    }
+                }
+
+                Ok(Value::Struct {
+                    name: name.clone(),
+                    fields: values,
+                })
+            }
+
             ExpressionKind::Array(values) => {
                 let mut evaluated = Vec::with_capacity(values.len());
                 for value in values { evaluated.push(self.evaluate(value)?); }

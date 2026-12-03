@@ -112,20 +112,45 @@ impl<'a> Parser<'a> {
     fn parse_struct_statement(&mut self) -> Result<Statement, ParserError> {
         let start = self.previous_span();
         let name = self.consume_identifier("Expected struct name")?;
+
         self.consume(&TokenKind::LeftBrace, "Expected '{' after struct name")?;
+
         let mut fields = Vec::new();
+
         while !self.check(&TokenKind::RightBrace) {
             if self.is_at_end() {
                 return Err(self.error("Expected '}' after struct fields"));
             }
+
             let field_name = self.consume_identifier("Expected field name")?;
             self.consume(&TokenKind::Colon, "Expected ':' after field name")?;
+
             let ty = self.parse_type()?;
-            fields.push(StructField { name: field_name, ty });
-            self.consume(&TokenKind::Semicolon, "Expected ';' after struct field")?;
+
+            fields.push(StructField {
+                name: field_name,
+                ty,
+            });
+
+            if self.match_token(&TokenKind::Comma)
+                || self.match_token(&TokenKind::Semicolon)
+            {
+                continue;
+            }
+
+            if !self.check(&TokenKind::RightBrace) {
+                return Err(self.error("Expected ',' or ';' after struct field"));
+            }
         }
-        let end = self.consume(&TokenKind::RightBrace, "Expected '}' after struct fields")?.span;
-        Ok(Statement { kind: StatementKind::Struct { name, fields }, span: Span::new(start.start, end.end) })
+
+        let end = self
+            .consume(&TokenKind::RightBrace, "Expected '}' after struct fields")?
+            .span;
+
+        Ok(Statement {
+            kind: StatementKind::Struct { name, fields },
+            span: Span::new(start.start, end.end),
+        })
     }
 
     fn parse_function_statement(&mut self) -> Result<Statement, ParserError> {
@@ -306,7 +331,14 @@ impl<'a> Parser<'a> {
             TokenKind::Bool => Ok(TypeName::Bool),
             TokenKind::String => Ok(TypeName::String),
             TokenKind::Char => Ok(TypeName::Char),
-            TokenKind::Identifier(name) => Ok(TypeName::Custom(name)),
+            TokenKind::Identifier(name) => match name.as_str() {
+                "Int" => Ok(TypeName::Int),
+                "Float" => Ok(TypeName::Float),
+                "Bool" => Ok(TypeName::Bool),
+                "String" => Ok(TypeName::String),
+                "Char" => Ok(TypeName::Char),
+                _ => Ok(TypeName::Custom(name)),
+            },
             _ => Err(ParserError {
                 message: "Expected type".into(),
                 span: token.span,
@@ -553,10 +585,16 @@ impl<'a> Parser<'a> {
                 span: token.span,
             }),
 
-            TokenKind::Identifier(name) => Ok(Expression {
-                kind: ExpressionKind::Identifier(name),
-                span: token.span,
-            }),
+            TokenKind::Identifier(name) => {
+                if self.check(&TokenKind::LeftBrace) {
+                    return self.parse_struct_literal(name, token.span);
+                }
+
+                Ok(Expression {
+                    kind: ExpressionKind::Identifier(name),
+                    span: token.span,
+                })
+            }
 
             TokenKind::PlusPlus | TokenKind::MinusMinus => {
                 let operator = if matches!(&self.tokens[self.current - 1].kind, TokenKind::PlusPlus) {
@@ -633,6 +671,47 @@ impl<'a> Parser<'a> {
                 span: token.span,
             }),
         }
+    }
+
+    fn parse_struct_literal(
+        &mut self,
+        name: String,
+        start: Span,
+    ) -> Result<Expression, ParserError> {
+        self.consume(&TokenKind::LeftBrace, "Expected '{' after struct name")?;
+
+        let mut fields = Vec::new();
+
+        while !self.check(&TokenKind::RightBrace) {
+            if self.is_at_end() {
+                return Err(self.error("Expected '}' after struct fields"));
+            }
+
+            let field_name = self.consume_identifier("Expected field name")?;
+
+            self.consume(&TokenKind::Colon, "Expected ':' after field name")?;
+
+            let value = self.parse_expression(0)?;
+
+            fields.push((field_name, value));
+
+            if self.match_token(&TokenKind::Comma) {
+                continue;
+            }
+
+            if !self.check(&TokenKind::RightBrace) {
+                return Err(self.error("Expected ',' or '}' after struct field"));
+            }
+        }
+
+        let end = self
+            .consume(&TokenKind::RightBrace, "Expected '}' after struct fields")?
+            .span;
+
+        Ok(Expression {
+            kind: ExpressionKind::StructLiteral { name, fields },
+            span: Span::new(start.start, end.end),
+        })
     }
 
     fn parse_call(&mut self, callee: Expression) -> Result<Expression, ParserError> {

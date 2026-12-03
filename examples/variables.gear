@@ -1,0 +1,7 @@
+let name = "GearLang";
+let version = 1;
+let is_ready = true;
+
+stdlib.print(name);
+stdlib.print(version);
+stdlib.print(is_ready);

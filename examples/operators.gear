@@ -1,0 +1,23 @@
+let a = 20;
+let b = 6;
+
+stdlib.print(a + b);
+stdlib.print(a - b);
+stdlib.print(a * b);
+stdlib.print(a / b);
+stdlib.print(a % b);
+
+stdlib.print(a == b);
+stdlib.print(a != b);
+stdlib.print(a > b);
+stdlib.print(a >= b);
+
+stdlib.print(true && false);
+stdlib.print(true || false);
+stdlib.print(!true);
+
+stdlib.print(a & b);
+stdlib.print(a | b);
+stdlib.print(a ^ b);
+stdlib.print(a << 2);
+stdlib.print(a >> 2);

@@ -53,6 +53,7 @@ name = "gearlang-runtime"
 version = "0.1.0"
 dependencies = [
  "gearlang-core",
+ "gearlang-lexer",
  "gearlang-parser",
 ]
 

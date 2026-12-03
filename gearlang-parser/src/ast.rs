@@ -125,6 +125,10 @@ pub enum ExpressionKind {
         object: Box<Expression>,
         name: String,
     },
+    StructLiteral {
+        name: String,
+        fields: Vec<(String, Expression)>,
+    },
     Array(Vec<Expression>),
     Index {
         object: Box<Expression>,

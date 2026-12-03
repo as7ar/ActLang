@@ -1,0 +1,11 @@
+let score = 85;
+
+if score >= 90 {
+    stdlib.print("A");
+} else if score >= 80 {
+    stdlib.print("B");
+} else if score >= 70 {
+    stdlib.print("C");
+} else {
+    stdlib.print("F");
+}

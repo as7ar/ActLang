@@ -1,0 +1,14 @@
+fn add(a, b) {
+    return a + b;
+}
+
+function factorial(n) {
+    if n <= 1 {
+        return 1;
+    }
+
+    return n * factorial(n - 1);
+}
+
+stdlib.println(add(10, 20));
+stdlib.println(factorial(5));

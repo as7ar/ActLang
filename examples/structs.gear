@@ -1,0 +1,12 @@
+struct Person {
+    name: String,
+    age: Int
+}
+
+var person = Person {
+    name: "Steve",
+    age: 20
+};
+
+stdlib.println(person.name);
+stdlib.println(person.age);
