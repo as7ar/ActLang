@@ -159,14 +159,27 @@ impl Interpreter {
 
             ExpressionKind::Assignment { name, value } => {
                 let value = self.evaluate(value)?;
+                self.environment.borrow_mut().assign(name, value.clone())
+                    .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
+                Ok(value)
+            }
 
-                self.environment
-                    .borrow_mut()
-                    .assign(name, value.clone())
-                    .map_err(|error| {
-                        RuntimeError::from_environment(error, expression.span.clone())
-                    })?;
-
+            ExpressionKind::MemberAssignment { object, name, value } => {
+                let value = self.evaluate(value)?;
+                let ExpressionKind::Identifier(root) = &object.kind else {
+                    return Err(RuntimeError::new("Nested struct field assignment is not supported", expression.span));
+                };
+                let current = self.environment.borrow().get(root)
+                    .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
+                let Value::Struct { name: struct_name, mut fields } = current else {
+                    return Err(RuntimeError::new("Field assignment requires a struct value", expression.span));
+                };
+                if !fields.contains_key(name) {
+                    return Err(RuntimeError::new(format!("Unknown struct field: {name}"), expression.span));
+                }
+                fields.insert(name.clone(), value.clone());
+                self.environment.borrow_mut().assign(root, Value::Struct { name: struct_name, fields })
+                    .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
                 Ok(value)
             }
 
