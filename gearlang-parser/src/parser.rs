@@ -283,6 +283,53 @@ impl<'a> Parser<'a> {
                 continue;
             }
 
+            if let Some(operator) = self.current_compound_operator() {
+                if 1 < min_precedence {
+                    break;
+                }
+                self.advance();
+                let name = match &left.kind {
+                    ExpressionKind::Identifier(name) => name.clone(),
+                    _ => return Err(ParserError { message: "Invalid assignment target".into(), span: left.span }),
+                };
+                let target = Expression { kind: ExpressionKind::Identifier(name.clone()), span: left.span };
+                let right = self.parse_expression(1)?;
+                let value = Expression {
+                    span: Span::new(left.span.start, right.span.end),
+                    kind: ExpressionKind::Binary {
+                        left: Box::new(target),
+                        operator,
+                        right: Box::new(right),
+                    },
+                };
+                left = Expression {
+                    span: value.span,
+                    kind: ExpressionKind::Assignment { name, value: Box::new(value) },
+                };
+                continue;
+            }
+
+            if self.check(&TokenKind::PlusPlus) || self.check(&TokenKind::MinusMinus) {
+                let operator = if self.match_token(&TokenKind::PlusPlus) {
+                    BinaryOperator::Add
+                } else {
+                    self.advance();
+                    BinaryOperator::Subtract
+                };
+                let name = match &left.kind {
+                    ExpressionKind::Identifier(name) => name.clone(),
+                    _ => return Err(ParserError { message: "Invalid increment target".into(), span: left.span }),
+                };
+                let target = Expression { kind: ExpressionKind::Identifier(name.clone()), span: left.span };
+                let one = Expression { kind: ExpressionKind::Literal(Literal::Integer(1)), span: self.previous_span() };
+                let value = Expression {
+                    span: Span::new(left.span.start, one.span.end),
+                    kind: ExpressionKind::Binary { left: Box::new(target), operator, right: Box::new(one) },
+                };
+                left = Expression { span: value.span, kind: ExpressionKind::Assignment { name, value: Box::new(value) } };
+                continue;
+            }
+
             let Some((operator, precedence)) = self.current_binary_operator() else {
                 break;
             };
@@ -379,6 +426,25 @@ impl<'a> Parser<'a> {
                 kind: ExpressionKind::Identifier(name),
                 span: token.span,
             }),
+
+            TokenKind::PlusPlus | TokenKind::MinusMinus => {
+                let operator = if matches!(token.kind, TokenKind::PlusPlus) {
+                    BinaryOperator::Add
+                } else {
+                    BinaryOperator::Subtract
+                };
+                let target = self.parse_expression(12)?;
+                let name = match &target.kind {
+                    ExpressionKind::Identifier(name) => name.clone(),
+                    _ => return Err(ParserError { message: "Invalid increment target".into(), span: target.span }),
+                };
+                let one = Expression { kind: ExpressionKind::Literal(Literal::Integer(1)), span: token.span };
+                let value = Expression {
+                    span: Span::new(token.span.start, target.span.end),
+                    kind: ExpressionKind::Binary { left: Box::new(target), operator, right: Box::new(one) },
+                };
+                Ok(Expression { span: value.span, kind: ExpressionKind::Assignment { name, value: Box::new(value) } })
+            }
 
             TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde => {
                 let operator = match token.kind {
@@ -505,6 +571,17 @@ impl<'a> Parser<'a> {
         Ok(Expression {
             kind: ExpressionKind::Call { callee, arguments },
             span: Span::new(expression.span.start, end.end),
+        })
+    }
+
+    fn current_compound_operator(&self) -> Option<BinaryOperator> {
+        Some(match self.peek()?.kind {
+            TokenKind::PlusEqual => BinaryOperator::Add,
+            TokenKind::MinusEqual => BinaryOperator::Subtract,
+            TokenKind::StarEqual => BinaryOperator::Multiply,
+            TokenKind::SlashEqual => BinaryOperator::Divide,
+            TokenKind::PercentEqual => BinaryOperator::Modulo,
+            _ => return None,
         })
     }
 
