@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use gearlang_core::Span;
 use gearlang_parser::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    UnaryOperator,
+    UnaryOperator, TypeName,
 };
 
 use crate::{Environment, EnvironmentError, EnvironmentRef, Value};
@@ -222,6 +222,30 @@ impl Interpreter {
                     Some(expression) => self.evaluate(expression)?,
                     None => Value::Null,
                 };
+
+                if let Some(ty) = ty {
+                    let valid = match (ty, &value) {
+                        (_, Value::Null) => true,
+                        (TypeName::Int, Value::Integer(_)) => true,
+                        (TypeName::Float, Value::Float(_)) => true,
+                        (TypeName::Bool, Value::Boolean(_)) => true,
+                        (TypeName::String, Value::String(_)) => true,
+                        (TypeName::Char, Value::Character(_)) => true,
+                        _ => false,
+                    };
+                    if !valid {
+                        return Err(RuntimeError::new(
+                            format!("Expected '{}' but received '{}'", match ty {
+                                TypeName::Int => "int",
+                                TypeName::Float => "float",
+                                TypeName::Bool => "bool",
+                                TypeName::String => "string",
+                                TypeName::Char => "char",
+                            }, value.type_name()),
+                            statement.span,
+                        ));
+                    }
+                }
 
                 self.environment
                     .borrow_mut()
