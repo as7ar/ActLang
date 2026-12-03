@@ -266,7 +266,7 @@ impl<'a> Parser<'a> {
 
         loop {
             if self.check(&TokenKind::LeftParen) {
-                if 8 < min_precedence {
+                if 12 < min_precedence {
                     break;
                 }
 
@@ -388,7 +388,7 @@ impl<'a> Parser<'a> {
                     _ => unreachable!(),
                 };
 
-                let operand = self.parse_expression(8)?;
+                let operand = self.parse_expression(12)?;
                 let span = Span::new(token.span.start, operand.span.end);
 
                 Ok(Expression {
