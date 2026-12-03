@@ -51,7 +51,17 @@ pub enum StatementKind {
         return_type: Option<TypeName>,
         body: Box<Statement>,
     },
+    Struct {
+        name: String,
+        fields: Vec<StructField>,
+    },
     Return(Option<Expression>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructField {
+    pub name: String,
+    pub ty: TypeName,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +106,10 @@ pub enum ExpressionKind {
     Call {
         callee: Vec<String>,
         arguments: Vec<Expression>,
+    },
+    Member {
+        object: Box<Expression>,
+        name: String,
     },
 }
 
