@@ -10,7 +10,7 @@ pub use value::*;
 mod tests {
     use gearlang_core::Span;
     use gearlang_parser::{
-        BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
+        BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind, FunctionParameter, TypeName,
     };
 
     use crate::{Environment, EnvironmentError, Interpreter, Value};
@@ -337,6 +337,67 @@ mod tests {
         assert_eq!(interpreter.evaluate(&literal(Literal::Null)), Ok(Value::Null));
         assert_eq!(interpreter.evaluate(&binary(integer(6), BinaryOperator::BitAnd, integer(3))), Ok(Value::Integer(2)));
         assert_eq!(interpreter.evaluate(&binary(integer(1), BinaryOperator::ShiftLeft, integer(3))), Ok(Value::Integer(8)));
+    }
+
+    #[test]
+    fn interpreter_executes_while_loop_and_break() {
+        let mut interpreter = Interpreter::new();
+        let condition = binary(identifier("x"), BinaryOperator::Less, integer(5));
+        let increment = Expression {
+            kind: ExpressionKind::Assignment {
+                name: "x".into(),
+                value: Box::new(binary(identifier("x"), BinaryOperator::Add, integer(1))),
+            },
+            span: span(),
+        };
+        let body = Statement {
+            kind: StatementKind::Block(vec![
+                expression_statement(increment),
+                Statement { kind: StatementKind::If {
+                    condition: binary(identifier("x"), BinaryOperator::Equal, integer(3)),
+                    then_branch: Box::new(Statement { kind: StatementKind::Break, span: span() }),
+                    else_branch: None,
+                }, span: span() },
+            ]),
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![
+            declaration("x", Some(integer(0)), false),
+            Statement { kind: StatementKind::While { condition, body: Box::new(body) }, span: span() },
+        ])).unwrap();
+        assert_eq!(interpreter.environment().borrow().get("x"), Ok(Value::Integer(3)));
+    }
+
+    #[test]
+    fn interpreter_calls_user_defined_function() {
+        let mut interpreter = Interpreter::new();
+        let function = Statement {
+            kind: StatementKind::Function {
+                name: "add".into(),
+                parameters: vec![
+                    FunctionParameter { name: "a".into(), ty: Some(TypeName::Int) },
+                    FunctionParameter { name: "b".into(), ty: Some(TypeName::Int) },
+                ],
+                return_type: Some(TypeName::Int),
+                body: Box::new(Statement {
+                    kind: StatementKind::Block(vec![Statement {
+                        kind: StatementKind::Return(Some(binary(identifier("a"), BinaryOperator::Add, identifier("b")))),
+                        span: span(),
+                    }]),
+                    span: span(),
+                }),
+            },
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![function])).unwrap();
+        let call = Expression {
+            kind: ExpressionKind::Call {
+                callee: vec!["add".into()],
+                arguments: vec![integer(20), integer(22)],
+            },
+            span: span(),
+        };
+        assert_eq!(interpreter.evaluate(&call), Ok(Value::Integer(42)));
     }
 
     #[test]
