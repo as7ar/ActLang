@@ -82,6 +82,7 @@ pub enum Literal {
     Boolean(bool),
     String(String),
     Character(char),
+    Null,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +98,7 @@ pub enum TypeName {
 pub enum UnaryOperator {
     Negate,
     Not,
+    BitNot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,4 +118,9 @@ pub enum BinaryOperator {
 
     And,
     Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
 }
