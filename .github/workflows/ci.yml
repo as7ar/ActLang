@@ -1,0 +1,19 @@
+name: Rust CI
+
+on:
+  push:
+    branches:
+      - main
+      - feat/complete-interpreter
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source
+        run: curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/archive/refs/heads/${GITHUB_REF_NAME}.tar.gz" | tar -xz --strip-components=1
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo fmt --all
+      - run: cargo fmt --all -- --check
+      - run: cargo test --workspace

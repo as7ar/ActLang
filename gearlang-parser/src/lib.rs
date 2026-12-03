@@ -183,6 +183,120 @@ mod tests {
     }
 
     #[test]
+    fn parse_equality_without_assignment() {
+        let program = parse("var result = 10 == 10;").unwrap();
+        let StatementKind::VariableDeclaration { initializer: Some(expression), .. } = &program.statements[0].kind else {
+            panic!("Expected variable declaration");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::Binary { operator: BinaryOperator::Equal, .. }));
+    }
+
+    #[test]
+    fn parse_null_literal() {
+        let program = parse("var value = null;").unwrap();
+        let StatementKind::VariableDeclaration { initializer: Some(expression), .. } = &program.statements[0].kind else {
+            panic!("Expected variable declaration");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::Literal(Literal::Null)));
+    }
+
+    #[test]
+    fn parse_bitwise_precedence() {
+        let program = parse("var value = 1 | 2 & 3;").unwrap();
+        let StatementKind::VariableDeclaration { initializer: Some(expression), .. } = &program.statements[0].kind else {
+            panic!("Expected variable declaration");
+        };
+        let ExpressionKind::Binary { operator: BinaryOperator::BitOr, right, .. } = &expression.kind else {
+            panic!("Expected bitwise OR at the root");
+        };
+        assert!(matches!(right.kind, ExpressionKind::Binary { operator: BinaryOperator::BitAnd, .. }));
+    }
+
+    #[test]
+    fn parse_compound_assignment() {
+        let program = parse("var value = 1; value += 2;").unwrap();
+        let StatementKind::Expression(expression) = &program.statements[1].kind else {
+            panic!("Expected assignment expression");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::Assignment { .. }));
+    }
+
+    #[test]
+    fn parse_increment_expression() {
+        let program = parse("var value = 1; value++; ++value;").unwrap();
+        assert!(matches!(program.statements[1].kind, StatementKind::Expression(Expression { kind: ExpressionKind::Assignment { .. }, .. })));
+        assert!(matches!(program.statements[2].kind, StatementKind::Expression(Expression { kind: ExpressionKind::Assignment { .. }, .. })));
+    }
+
+    #[test]
+    fn parse_while_and_for_in_loops() {
+        let program = parse("while true { break; } for character in \"gear\" { continue; }").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::While { .. }));
+        assert!(matches!(program.statements[1].kind, StatementKind::For { .. }));
+    }
+
+    #[test]
+    fn parse_function_and_return() {
+        let program = parse("function add(a: int, b: int): int { return a + b; }").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::Function { .. }));
+    }
+
+    #[test]
+    fn parse_struct_arrays_and_member_access() {
+        let program = parse("struct Player { name: string; score: int; } var players = [1, 2, 3]; var score = players[1]; var name = player.name;").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::Struct { .. }));
+        let StatementKind::VariableDeclaration { initializer: Some(array), .. } = &program.statements[1].kind else {
+            panic!("Expected array initializer");
+        };
+        assert!(matches!(array.kind, ExpressionKind::Array(_)));
+        let StatementKind::VariableDeclaration { initializer: Some(index), .. } = &program.statements[2].kind else {
+            panic!("Expected index initializer");
+        };
+        assert!(matches!(index.kind, ExpressionKind::Index { .. }));
+        let StatementKind::VariableDeclaration { initializer: Some(member), .. } = &program.statements[3].kind else {
+            panic!("Expected member initializer");
+        };
+        assert!(matches!(member.kind, ExpressionKind::Member { .. }));
+    }
+
+    #[test]
+    fn parse_struct_field_assignment() {
+        let program = parse("player.name = \"gear\";").unwrap();
+        let StatementKind::Expression(expression) = &program.statements[0].kind else {
+            panic!("Expected field assignment");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::MemberAssignment { .. }));
+    }
+
+    #[test]
+    fn parse_index_assignment() {
+        let program = parse("values[0] = 42;").unwrap();
+        let StatementKind::Expression(expression) = &program.statements[0].kind else {
+            panic!("Expected indexed assignment");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::IndexAssignment { .. }));
+    }
+
+    #[test]
+    fn parse_compound_and_increment_assignments_on_members_and_indexes() {
+        let program = parse("player.score += 1; values[0] *= 2; ++player.score; values[1]--;").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::Expression(Expression { kind: ExpressionKind::MemberAssignment { .. }, .. })));
+        assert!(matches!(program.statements[1].kind, StatementKind::Expression(Expression { kind: ExpressionKind::IndexAssignment { .. }, .. })));
+        assert!(matches!(program.statements[2].kind, StatementKind::Expression(Expression { kind: ExpressionKind::MemberAssignment { .. }, .. })));
+        assert!(matches!(program.statements[3].kind, StatementKind::Expression(Expression { kind: ExpressionKind::IndexAssignment { .. }, .. })));
+    }
+
+    #[test]
+    fn parse_import_with_alias() {
+        let program = parse("import stdlib.io as io;").unwrap();
+        assert!(matches!(
+            &program.statements[0].kind,
+            StatementKind::Import { path, alias: Some(alias) }
+                if path == &["stdlib", "io"] && alias == "io"
+        ));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }

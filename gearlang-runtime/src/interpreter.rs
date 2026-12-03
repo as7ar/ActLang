@@ -3,12 +3,27 @@ use std::collections::HashSet;
 use gearlang_core::Span;
 use gearlang_parser::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    UnaryOperator,
+    UnaryOperator, TypeName, FunctionParameter, StructField,
 };
 
 use crate::{Environment, EnvironmentError, EnvironmentRef, Value};
 
 pub type NativeFunction = Rc<dyn Fn(&[Value]) -> Result<Value, RuntimeError>>;
+
+#[derive(Debug, Clone, PartialEq)]
+enum ControlFlow {
+    Normal,
+    Break,
+    Continue,
+    Return(Value),
+}
+
+#[derive(Clone)]
+struct UserFunction {
+    parameters: Vec<FunctionParameter>,
+    return_type: Option<TypeName>,
+    body: Statement,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuntimeError {
@@ -34,6 +49,8 @@ pub struct Interpreter {
     functions: HashMap<Vec<String>, NativeFunction>,
     modules: HashSet<Vec<String>>,
     imports: HashMap<String, Vec<String>>,
+    user_functions: HashMap<Vec<String>, UserFunction>,
+    structs: HashMap<String, Vec<StructField>>,
 }
 
 impl Interpreter {
@@ -43,6 +60,8 @@ impl Interpreter {
             functions: HashMap::new(),
             modules: HashSet::new(),
             imports: HashMap::new(),
+            user_functions: HashMap::new(),
+            structs: HashMap::new(),
         }
     }
 
@@ -65,7 +84,12 @@ impl Interpreter {
 
     pub fn interpret(&mut self, program: &Program) -> Result<(), RuntimeError> {
         for statement in &program.statements {
-            self.execute_statement(statement)?;
+            match self.execute_statement(statement)? {
+                ControlFlow::Normal => {}
+                ControlFlow::Break => return Err(RuntimeError::new("break used outside a loop", statement.span)),
+                ControlFlow::Continue => return Err(RuntimeError::new("continue used outside a loop", statement.span)),
+                ControlFlow::Return(_) => return Err(RuntimeError::new("return used outside a function", statement.span)),
+            }
         }
 
         Ok(())
@@ -79,6 +103,7 @@ impl Interpreter {
                 Literal::Boolean(value) => Value::Boolean(*value),
                 Literal::String(value) => Value::String(value.clone()),
                 Literal::Character(value) => Value::Character(*value),
+                Literal::Null => Value::Null,
             }),
 
             ExpressionKind::Identifier(name) => self
@@ -105,6 +130,10 @@ impl Interpreter {
                     },
 
                     UnaryOperator::Not => Ok(Value::Boolean(!value.is_truthy())),
+                    UnaryOperator::BitNot => match value {
+                        Value::Integer(value) => Ok(Value::Integer(!value)),
+                        _ => Err(RuntimeError::new("Unary '~' requires an integer", expression.span.clone())),
+                    },
                 }
             }
 
@@ -130,15 +159,63 @@ impl Interpreter {
 
             ExpressionKind::Assignment { name, value } => {
                 let value = self.evaluate(value)?;
-
-                self.environment
-                    .borrow_mut()
-                    .assign(name, value.clone())
-                    .map_err(|error| {
-                        RuntimeError::from_environment(error, expression.span.clone())
-                    })?;
-
+                self.environment.borrow_mut().assign(name, value.clone())
+                    .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
                 Ok(value)
+            }
+
+            ExpressionKind::MemberAssignment { object, name, value } => {
+                let value = self.evaluate(value)?;
+                let target = Expression {
+                    kind: ExpressionKind::Member {
+                        object: object.clone(),
+                        name: name.clone(),
+                    },
+                    span: expression.span,
+                };
+                self.write_back(&target, value.clone(), expression.span)?;
+                Ok(value)
+            }
+
+            ExpressionKind::IndexAssignment { object, index, value } => {
+                let value = self.evaluate(value)?;
+                let target = Expression {
+                    kind: ExpressionKind::Index {
+                        object: object.clone(),
+                        index: index.clone(),
+                    },
+                    span: expression.span,
+                };
+                self.write_back(&target, value.clone(), expression.span)?;
+                Ok(value)
+            }
+
+            ExpressionKind::Array(values) => {
+                let mut evaluated = Vec::with_capacity(values.len());
+                for value in values { evaluated.push(self.evaluate(value)?); }
+                Ok(Value::Array(evaluated))
+            }
+
+            ExpressionKind::Index { object, index } => {
+                let object = self.evaluate(object)?;
+                let index = self.evaluate(index)?;
+                let Value::Integer(index) = index else {
+                    return Err(RuntimeError::new("Array index must be an integer", expression.span));
+                };
+                let index = usize::try_from(index).map_err(|_| RuntimeError::new("Array index cannot be negative", expression.span))?;
+                match object {
+                    Value::Array(values) => values.get(index).cloned().ok_or_else(|| RuntimeError::new("Array index out of bounds", expression.span)),
+                    Value::String(value) => value.chars().nth(index).map(Value::Character).ok_or_else(|| RuntimeError::new("String index out of bounds", expression.span)),
+                    _ => Err(RuntimeError::new("Indexing requires an array or string", expression.span)),
+                }
+            }
+
+            ExpressionKind::Member { object, name } => {
+                let object = self.evaluate(object)?;
+                match object {
+                    Value::Struct { fields, .. } => fields.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("Unknown struct field: {name}"), expression.span)),
+                    _ => Err(RuntimeError::new("Member access requires a struct value", expression.span)),
+                }
             }
 
             ExpressionKind::Call { callee, arguments } => {
@@ -152,23 +229,82 @@ impl Interpreter {
                         .collect();
                 }
 
-                let function = self.functions.get(&resolved_path).cloned().ok_or_else(|| {
-                    RuntimeError::new(
-                        format!("Unknown function: {}", resolved_path.join(".")),
-                        expression.span,
-                    )
-                })?;
-
                 let mut values = Vec::with_capacity(arguments.len());
-
                 for argument in arguments {
                     values.push(self.evaluate(argument)?);
                 }
 
-                function(&values).map_err(|mut error| {
-                    error.span = expression.span;
-                    error
-                })
+                if let Some(function) = self.functions.get(&resolved_path).cloned() {
+                    return function(&values).map_err(|mut error| {
+                        error.span = expression.span;
+                        error
+                    });
+                }
+
+                if resolved_path.len() == 1 {
+                    if let Some(fields) = self.structs.get(&resolved_path[0]).cloned() {
+                        if fields.len() != values.len() {
+                            return Err(RuntimeError::new(format!("Expected {} fields but received {}", fields.len(), values.len()), expression.span));
+                        }
+                        let mut values_by_name = HashMap::new();
+                        for (field, value) in fields.iter().zip(values) {
+                            if !Self::matches_type(&field.ty, &value) {
+                                return Err(RuntimeError::new(format!("Invalid value for field '{}': expected '{}', received '{}'", field.name, Self::type_name(&field.ty), value.type_name()), expression.span));
+                            }
+                            values_by_name.insert(field.name.clone(), value);
+                        }
+                        return Ok(Value::Struct { name: resolved_path[0].clone(), fields: values_by_name });
+                    }
+                }
+
+                let function = self.user_functions.get(&resolved_path).cloned().ok_or_else(|| {
+                    RuntimeError::new(format!("Unknown function: {}", resolved_path.join(".")), expression.span)
+                })?;
+
+                if values.len() != function.parameters.len() {
+                    return Err(RuntimeError::new(
+                        format!("Expected {} arguments but received {}", function.parameters.len(), values.len()),
+                        expression.span,
+                    ));
+                }
+
+                let previous = self.environment.clone();
+                self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
+                let result = (|| {
+                    for (parameter, value) in function.parameters.iter().zip(values) {
+                        if let Some(ty) = &parameter.ty {
+                            if !Self::matches_type(ty, &value) {
+                                return Err(RuntimeError::new(
+                                    format!("Invalid argument type for '{}': expected '{}', received '{}'", parameter.name, Self::type_name(ty), value.type_name()),
+                                    expression.span,
+                                ));
+                            }
+                        }
+                        self.environment.borrow_mut().define_typed(parameter.name.clone(), value, false, parameter.ty.clone())
+                            .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
+                    }
+
+                    let value = match self.execute_statement(&function.body)? {
+                        ControlFlow::Normal => Value::Null,
+                        ControlFlow::Return(value) => value,
+                        ControlFlow::Break | ControlFlow::Continue => {
+                            return Err(RuntimeError::new("Loop control escaped function body", expression.span));
+                        }
+                    };
+
+                    if let Some(ty) = &function.return_type {
+                        if !Self::matches_type(ty, &value) {
+                            return Err(RuntimeError::new(
+                                format!("Invalid return type: expected '{}', received '{}'", Self::type_name(ty), value.type_name()),
+                                expression.span,
+                            ));
+                        }
+                    }
+
+                    Ok(value)
+                })();
+                self.environment = previous;
+                result
             }
         }
     }
@@ -177,7 +313,7 @@ impl Interpreter {
         self.modules.insert(path);
     }
 
-    fn execute_statement(&mut self, statement: &Statement) -> Result<(), RuntimeError> {
+    fn execute_statement(&mut self, statement: &Statement) -> Result<ControlFlow, RuntimeError> {
         match &statement.kind {
             StatementKind::Import { path, alias } => {
                 if !self.modules.contains(path) {
@@ -204,6 +340,7 @@ impl Interpreter {
                 name,
                 initializer,
                 is_const,
+                ty,
                 ..
             } => {
                 if *is_const && initializer.is_none() {
@@ -218,9 +355,18 @@ impl Interpreter {
                     None => Value::Null,
                 };
 
+                if let Some(ty) = ty {
+                    if !Self::matches_type(ty, &value) {
+                        return Err(RuntimeError::new(
+                            format!("Expected '{}' but received '{}'", Self::type_name(ty), value.type_name()),
+                            statement.span,
+                        ));
+                    }
+                }
+
                 self.environment
                     .borrow_mut()
-                    .define(name.clone(), value, *is_const)
+                    .define_typed(name.clone(), value, *is_const, ty.clone())
                     .map_err(|error| {
                         RuntimeError::from_environment(error, statement.span.clone())
                     })?;
@@ -235,10 +381,15 @@ impl Interpreter {
                 then_branch,
                 else_branch,
             } => {
-                if self.evaluate(condition)?.is_truthy() {
-                    self.execute_statement(then_branch)?;
+                let flow = if self.evaluate(condition)?.is_truthy() {
+                    self.execute_statement(then_branch)?
                 } else if let Some(else_branch) = else_branch {
-                    self.execute_statement(else_branch)?;
+                    self.execute_statement(else_branch)?
+                } else {
+                    ControlFlow::Normal
+                };
+                if flow != ControlFlow::Normal {
+                    return Ok(flow);
                 }
             }
 
@@ -260,29 +411,157 @@ impl Interpreter {
                 }
             }
 
+            StatementKind::While { condition, body } => {
+                while self.evaluate(condition)?.is_truthy() {
+                    match self.execute_statement(body)? {
+                        ControlFlow::Normal | ControlFlow::Continue => {}
+                        ControlFlow::Break => break,
+                        flow @ ControlFlow::Return(_) => return Ok(flow),
+                    }
+                }
+            }
+
+            StatementKind::For { name, iterable, body } => {
+                let value = self.evaluate(iterable)?;
+                let values = match value {
+                    Value::String(value) => value.chars().map(Value::Character).collect(),
+                    Value::Array(values) => values,
+                    _ => return Err(RuntimeError::new("for-in requires an array or string iterable", statement.span)),
+                };
+                for value in values {
+                    let previous = self.environment.clone();
+                    self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
+                    let result = self.environment.borrow_mut().define(name.clone(), value, false);
+                    if let Err(error) = result {
+                        self.environment = previous;
+                        return Err(RuntimeError::from_environment(error, statement.span));
+                    }
+                    let flow = self.execute_statement(body);
+                    self.environment = previous;
+                    match flow? {
+                        ControlFlow::Normal | ControlFlow::Continue => {}
+                        ControlFlow::Break => break,
+                        flow @ ControlFlow::Return(_) => return Ok(flow),
+                    }
+                }
+            }
+
+            StatementKind::Break => return Ok(ControlFlow::Break),
+            StatementKind::Continue => return Ok(ControlFlow::Continue),
+            StatementKind::Return(value) => {
+                let value = match value {
+                    Some(expression) => self.evaluate(expression)?,
+                    None => Value::Null,
+                };
+                return Ok(ControlFlow::Return(value));
+            }
+            StatementKind::Struct { name, fields } => {
+                if self.structs.contains_key(name) {
+                    return Err(RuntimeError::new(format!("Struct already declared: {name}"), statement.span));
+                }
+                self.structs.insert(name.clone(), fields.clone());
+            }
+            StatementKind::Function { name, parameters, return_type, body } => {
+                let path = vec![name.clone()];
+                if self.user_functions.contains_key(&path) {
+                    return Err(RuntimeError::new(format!("Function already declared: {name}"), statement.span));
+                }
+                self.user_functions.insert(path, UserFunction {
+                    parameters: parameters.clone(),
+                    return_type: return_type.clone(),
+                    body: (**body).clone(),
+                });
+            }
+
             StatementKind::Block(statements) => {
-                self.execute_block(statements)?;
+                return self.execute_block(statements);
             }
         }
 
-        Ok(())
+        Ok(ControlFlow::Normal)
+    }
+
+    fn matches_type(ty: &TypeName, value: &Value) -> bool {
+        match (ty, value) {
+            (_, Value::Null) => true,
+            (TypeName::Int, Value::Integer(_)) => true,
+            (TypeName::Float, Value::Float(_)) => true,
+            (TypeName::Bool, Value::Boolean(_)) => true,
+            (TypeName::String, Value::String(_)) => true,
+            (TypeName::Char, Value::Character(_)) => true,
+            (TypeName::Custom(expected), Value::Struct { name, .. }) => expected == name,
+            _ => false,
+        }
+    }
+
+    fn type_name(ty: &TypeName) -> &str {
+        match ty { TypeName::Int => "int", TypeName::Float => "float", TypeName::Bool => "bool", TypeName::String => "string", TypeName::Char => "char", TypeName::Custom(name) => name }
     }
 
     fn values_equal(&self, left: &Value, right: &Value) -> bool {
         left == right
     }
 
-    fn execute_block(&mut self, statements: &[Statement]) -> Result<(), RuntimeError> {
+    fn write_back(&mut self, target: &Expression, value: Value, span: Span) -> Result<(), RuntimeError> {
+        match &target.kind {
+            ExpressionKind::Identifier(name) => {
+                self.environment.borrow_mut().assign(name, value)
+                    .map_err(|error| RuntimeError::from_environment(error, span))
+            }
+            ExpressionKind::Member { object, name } => {
+                let current = self.evaluate(object)?;
+                let Value::Struct { name: struct_name, mut fields } = current else {
+                    return Err(RuntimeError::new("Member assignment requires a struct value", span));
+                };
+                let Some(definition) = self.structs.get(&struct_name)
+                    .and_then(|definitions| definitions.iter().find(|field| field.name == *name))
+                else {
+                    return Err(RuntimeError::new(format!("Unknown struct field: {name}"), span));
+                };
+                if !Self::matches_type(&definition.ty, &value) {
+                    return Err(RuntimeError::new(
+                        format!("Invalid value for field '{}': expected '{}', received '{}'", name, Self::type_name(&definition.ty), value.type_name()),
+                        span,
+                    ));
+                }
+                fields.insert(name.clone(), value);
+                self.write_back(object, Value::Struct { name: struct_name, fields }, span)
+            }
+            ExpressionKind::Index { object, index } => {
+                let index_value = self.evaluate(index)?;
+                let Value::Integer(index) = index_value else {
+                    return Err(RuntimeError::new("Array index must be an integer", span));
+                };
+                let index = usize::try_from(index)
+                    .map_err(|_| RuntimeError::new("Array index cannot be negative", span))?;
+                let current = self.evaluate(object)?;
+                let Value::Array(mut values) = current else {
+                    return Err(RuntimeError::new("Indexed assignment requires an array", span));
+                };
+                let Some(slot) = values.get_mut(index) else {
+                    return Err(RuntimeError::new("Array index out of bounds", span));
+                };
+                *slot = value;
+                self.write_back(object, Value::Array(values), span)
+            }
+            _ => Err(RuntimeError::new("Invalid assignment target", span)),
+        }
+    }
+
+    fn execute_block(&mut self, statements: &[Statement]) -> Result<ControlFlow, RuntimeError> {
         let previous = self.environment.clone();
 
         self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
 
         let result = (|| {
             for statement in statements {
-                self.execute_statement(statement)?;
+                let flow = self.execute_statement(statement)?;
+                if flow != ControlFlow::Normal {
+                    return Ok(flow);
+                }
             }
 
-            Ok(())
+            Ok(ControlFlow::Normal)
         })();
 
         self.environment = previous;
@@ -315,6 +594,7 @@ impl Interpreter {
                 Self::numeric_operation(left, right, operator, span)
             }
 
+            Assign => Err(RuntimeError::new("Invalid assignment operator", span)),
             Equal => Ok(Value::Boolean(left == right)),
             NotEqual => Ok(Value::Boolean(left != right)),
 
@@ -333,7 +613,21 @@ impl Interpreter {
                 Ok(Value::Boolean(result))
             }
 
-            And | Or => unreachable!(),
+            And | Or => Ok(Value::Boolean(right.is_truthy())),
+            BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight => {
+                let (Value::Integer(a), Value::Integer(b)) = (left, right) else {
+                    return Err(RuntimeError::new("Bitwise operators require integer values", span));
+                };
+                let value = match operator {
+                    BitAnd => Some(a & b),
+                    BitOr => Some(a | b),
+                    BitXor => Some(a ^ b),
+                    ShiftLeft => u32::try_from(b).ok().and_then(|shift| a.checked_shl(shift)),
+                    ShiftRight => u32::try_from(b).ok().and_then(|shift| a.checked_shr(shift)),
+                    _ => unreachable!(),
+                };
+                value.map(Value::Integer).ok_or_else(|| RuntimeError::new("Invalid shift amount", span))
+            }
         }
     }
 

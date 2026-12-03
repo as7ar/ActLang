@@ -34,6 +34,40 @@ pub enum StatementKind {
         value: Expression,
         arms: Vec<MatchArm>,
     },
+    While {
+        condition: Expression,
+        body: Box<Statement>,
+    },
+    For {
+        name: String,
+        iterable: Expression,
+        body: Box<Statement>,
+    },
+    Break,
+    Continue,
+    Function {
+        name: String,
+        parameters: Vec<FunctionParameter>,
+        return_type: Option<TypeName>,
+        body: Box<Statement>,
+    },
+    Struct {
+        name: String,
+        fields: Vec<StructField>,
+    },
+    Return(Option<Expression>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructField {
+    pub name: String,
+    pub ty: TypeName,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionParameter {
+    pub name: String,
+    pub ty: Option<TypeName>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -68,10 +102,29 @@ pub enum ExpressionKind {
         name: String,
         value: Box<Expression>,
     },
+    MemberAssignment {
+        object: Box<Expression>,
+        name: String,
+        value: Box<Expression>,
+    },
+    IndexAssignment {
+        object: Box<Expression>,
+        index: Box<Expression>,
+        value: Box<Expression>,
+    },
 
     Call {
         callee: Vec<String>,
         arguments: Vec<Expression>,
+    },
+    Member {
+        object: Box<Expression>,
+        name: String,
+    },
+    Array(Vec<Expression>),
+    Index {
+        object: Box<Expression>,
+        index: Box<Expression>,
     },
 }
 
@@ -82,6 +135,7 @@ pub enum Literal {
     Boolean(bool),
     String(String),
     Character(char),
+    Null,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,16 +145,19 @@ pub enum TypeName {
     Bool,
     String,
     Char,
+    Custom(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOperator {
     Negate,
     Not,
+    BitNot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BinaryOperator {
+    Assign,
     Add,
     Subtract,
     Multiply,
@@ -116,4 +173,9 @@ pub enum BinaryOperator {
 
     And,
     Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
 }

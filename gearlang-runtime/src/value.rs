@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{collections::HashMap, fmt};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -8,6 +8,8 @@ pub enum Value {
     String(String),
     Character(char),
     Null,
+    Struct { name: String, fields: HashMap<String, Value> },
+    Array(Vec<Value>),
 }
 
 impl Value {
@@ -19,6 +21,8 @@ impl Value {
             Self::String(_) => "string",
             Self::Character(_) => "char",
             Self::Null => "null",
+            Self::Struct { .. } => "struct",
+            Self::Array(_) => "array",
         }
     }
 
@@ -40,6 +44,28 @@ impl fmt::Display for Value {
             Self::String(value) => write!(formatter, "{value}"),
             Self::Character(value) => write!(formatter, "{value}"),
             Self::Null => write!(formatter, "null"),
+            Self::Struct { name, fields } => {
+                write!(formatter, "{name} {{")?;
+                let mut names = fields.keys().collect::<Vec<_>>();
+                names.sort();
+                for (index, field) in names.iter().enumerate() {
+                    if index > 0 {
+                        write!(formatter, ", ")?;
+                    }
+                    write!(formatter, "{field}: {}", fields[*field])?;
+                }
+                write!(formatter, "}}")
+            }
+            Self::Array(values) => {
+                write!(formatter, "[")?;
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        write!(formatter, ", ")?;
+                    }
+                    write!(formatter, "{value}")?;
+                }
+                write!(formatter, "]")
+            }
         }
     }
 }
