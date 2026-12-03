@@ -293,7 +293,7 @@ impl<'a> Parser<'a> {
 
             self.advance();
 
-            if operator == BinaryOperator::Equal {
+            if operator == BinaryOperator::Assign {
                 let name = match left.kind {
                     ExpressionKind::Identifier(name) => name,
                     _ => {
@@ -512,7 +512,7 @@ impl<'a> Parser<'a> {
         let token = &self.peek()?.kind;
 
         Some(match token {
-            TokenKind::Equal => (BinaryOperator::Equal, 1),
+            TokenKind::Equal => (BinaryOperator::Assign, 1),
             TokenKind::OrOr => (BinaryOperator::Or, 2),
             TokenKind::Or => (BinaryOperator::BitOr, 3),
             TokenKind::Xor => (BinaryOperator::BitXor, 4),
