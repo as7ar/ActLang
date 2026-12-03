@@ -111,6 +111,11 @@ pub enum ExpressionKind {
         object: Box<Expression>,
         name: String,
     },
+    Array(Vec<Expression>),
+    Index {
+        object: Box<Expression>,
+        index: Box<Expression>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
