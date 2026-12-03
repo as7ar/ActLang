@@ -1,7 +1,0 @@
-[package]
-name = "gearlang-stdlib"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
-gearlang-runtime = { path = "../gearlang-runtime" }

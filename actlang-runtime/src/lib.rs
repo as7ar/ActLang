@@ -8,8 +8,8 @@ pub use value::*;
 
 #[cfg(test)]
 mod tests {
-    use gearlang_core::Span;
-    use gearlang_parser::{
+    use actlang_core::Span;
+    use actlang_parser::{
         BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind, FunctionParameter, TypeName,
     };
 
@@ -431,8 +431,8 @@ mod tests {
             kind: StatementKind::Struct {
                 name: "Point".into(),
                 fields: vec![
-                    gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int },
-                    gearlang_parser::StructField { name: "y".into(), ty: TypeName::Int },
+                    actlang_parser::StructField { name: "x".into(), ty: TypeName::Int },
+                    actlang_parser::StructField { name: "y".into(), ty: TypeName::Int },
                 ],
             },
             span: span(),
@@ -458,7 +458,7 @@ mod tests {
         let point = Statement {
             kind: StatementKind::Struct {
                 name: "Point".into(),
-                fields: vec![gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+                fields: vec![actlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
             },
             span: span(),
         };
@@ -520,7 +520,7 @@ mod tests {
         let point = Statement {
             kind: StatementKind::Struct {
                 name: "Point".into(),
-                fields: vec![gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+                fields: vec![actlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
             },
             span: span(),
         };
@@ -672,11 +672,11 @@ mod tests {
     fn interpreter_imports_relative_source_modules() {
         use std::fs;
 
-        let root = std::env::temp_dir().join(format!("gearlang-module-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("actlang-module-test-{}", std::process::id()));
         let modules = root.join("modules");
         fs::create_dir_all(&modules).unwrap();
-        fs::write(modules.join("core.gear"), "fn helper(): int { return 42; } fn value(): int { return helper(); }").unwrap();
-        let entry = root.join("main.gear");
+        fs::write(modules.join("core.act"), "fn helper(): int { return 42; } fn value(): int { return helper(); }").unwrap();
+        let entry = root.join("main.act");
         fs::write(&entry, "import ./modules/core; var result: int = core.value();").unwrap();
 
         let mut interpreter = Interpreter::new();

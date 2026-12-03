@@ -1,8 +1,8 @@
 [package]
-name = "gearlang-lexer"
+name = "actlang-lexer"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-gearlang-core = { path = "../gearlang-core" }
+actlang-core = { path = "../actlang-core" }
 logos = "0.16"

@@ -1,13 +1,13 @@
 
-# GearLang
+# ActLang
 
-GearLang is a lightweight interpreted programming language written in Rust, designed for desktop automation.
+ActLang is a lightweight interpreted programming language written in Rust, designed for desktop automation.
 
 The project aims to provide a simple and expressive language with familiar syntax, a modular structure, and an extensible runtime.
 
 ## Features
 
-- **Interpreted execution** - Execute `.gear` source files directly.
+- **Interpreted execution** - Execute `.act` source files directly.
 - **Variables and constants** - Mutable and immutable variable declarations.
 - **Data types** - Integers, floats, booleans, strings, characters, and null.
 - **Functions** - User-defined functions, parameters, and return values.
@@ -19,16 +19,16 @@ The project aims to provide a simple and expressive language with familiar synta
 
 ## Project Structure
 
-GearLang is organized as a Rust workspace.
+ActLang is organized as a Rust workspace.
 
 | Crate | Description |
 |---|---|
-| `gearlang` | Command-line interface |
-| `gearlang-core` | Shared types and core utilities |
-| `gearlang-lexer` | Source code tokenization |
-| `gearlang-parser` | Syntax analysis and AST generation |
-| `gearlang-runtime` | Interpreter and runtime execution |
-| `gearlang-stdlib` | Standard library integration |
+| `actlang` | Command-line interface |
+| `actlang-core` | Shared types and core utilities |
+| `actlang-lexer` | Source code tokenization |
+| `actlang-parser` | Syntax analysis and AST generation |
+| `actlang-runtime` | Interpreter and runtime execution |
+| `actlang-stdlib` | Standard library integration |
 
 ## Requirements
 
@@ -52,22 +52,22 @@ cargo build --workspace
 
 ## Usage
 
-Run a GearLang source file:
+Run an ActLang source file:
 
 ```bash
-cargo run -p gearlang -- path/to/file.gear
+cargo run -p actlang -- path/to/file.act
 ```
 
-GearLang source files use the `.gear` extension.
+ActLang source files use the `.act` extension.
 
 ## Language Overview
 
 ### Variables
 
-GearLang supports mutable variables and constants.
+ActLang supports mutable variables and constants.
 
-```gearlang
-var name = "GearLang";
+```actlang
+var name = "ActLang";
 var version: int = 1;
 
 const var enabled = true;
@@ -89,7 +89,7 @@ It also supports custom types defined through structs.
 
 Functions can be declared using `fn` or `function`.
 
-```gearlang
+```actlang
 fn add(a: int, b: int): int {
     return a + b;
 }
@@ -97,7 +97,7 @@ fn add(a: int, b: int): int {
 
 ### Control Flow
 
-GearLang supports:
+ActLang supports:
 
 - `if` / `else`
 - `while`
@@ -114,7 +114,7 @@ Structs provide user-defined data structures with named fields and member access
 
 ### Modules
 
-GearLang supports local module imports and GitHub repository imports.
+ActLang supports local module imports and GitHub repository imports.
 
 GitHub repositories can be registered with `define` and imported through their assigned aliases.
 
@@ -133,13 +133,13 @@ The module system supports:
 
 GitHub repositories are cloned on first use and reused from the local module cache.
 
-The module cache location can be configured using the `GEARLANG_MODULE_CACHE` environment variable.
+The module cache location can be configured using the `ACTLANG_MODULE_CACHE` environment variable.
 
-If it is not configured, GearLang uses the platform's standard cache directory when available.
+If it is not configured, ActLang uses the platform's standard cache directory when available.
 
 ## Runtime
 
-GearLang uses a Rust-based interpreter.
+ActLang uses a Rust-based interpreter.
 
 The runtime provides:
 
@@ -150,7 +150,7 @@ The runtime provides:
 - Array operations
 - Module resolution and execution
 
-Native functions can be registered through the runtime API, allowing Rust functionality to be exposed to GearLang programs.
+Native functions can be registered through the runtime API, allowing Rust functionality to be exposed to ActLang programs.
 
 ## Development
 

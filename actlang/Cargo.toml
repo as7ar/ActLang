@@ -1,0 +1,11 @@
+[package]
+name = "actlang"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+actlang-core = { path = "../actlang-core" }
+actlang-lexer = { path = "../actlang-lexer" }
+actlang-parser = { path = "../actlang-parser" }
+actlang-runtime = { path = "../actlang-runtime" }
+actlang-stdlib = { path = "../actlang-stdlib" }

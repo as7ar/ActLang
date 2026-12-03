@@ -1,12 +1,12 @@
 [workspace]
 resolver = "3"
 members = [
-    "gearlang",
-    "gearlang-core",
-    "gearlang-lexer",
-    "gearlang-parser",
-    "gearlang-runtime",
-    "gearlang-stdlib"
+    "actlang",
+    "actlang-core",
+    "actlang-lexer",
+    "actlang-parser",
+    "actlang-runtime",
+    "actlang-stdlib"
 ]
 
 

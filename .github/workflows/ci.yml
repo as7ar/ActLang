@@ -1,5 +1,5 @@
 
-name: Rust CI
+name: ActLang CI
 
 on:
   push:
@@ -81,8 +81,8 @@ jobs:
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: gearlang-${{ matrix.target }}
+          name: actlang-${{ matrix.target }}
           path: |
-            target/${{ matrix.target }}/release/gearlang
-            target/${{ matrix.target }}/release/gearlang.exe
+            target/${{ matrix.target }}/release/actlang
+            target/${{ matrix.target }}/release/actlang.exe
           if-no-files-found: ignore

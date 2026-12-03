@@ -1,4 +1,4 @@
-use gearlang_runtime::{Interpreter, RuntimeError, Value};
+use actlang_runtime::{Interpreter, RuntimeError, Value};
 
 pub fn register(interpreter: &mut Interpreter) {
     interpreter.register_function(vec!["stdlib".into(), "print".into()], |arguments| {

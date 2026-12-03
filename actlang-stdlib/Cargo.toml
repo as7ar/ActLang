@@ -1,0 +1,7 @@
+[package]
+name = "actlang-stdlib"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+actlang-runtime = { path = "../actlang-runtime" }

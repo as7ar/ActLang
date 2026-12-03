@@ -1,8 +1,8 @@
 use std::{env, fs, process::ExitCode};
 
-use gearlang_lexer::Lexer;
-use gearlang_parser::Parser;
-use gearlang_runtime::Interpreter;
+use actlang_lexer::Lexer;
+use actlang_parser::Parser;
+use actlang_runtime::Interpreter;
 
 fn main() -> ExitCode {
     match run() {
@@ -17,10 +17,10 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let path = env::args()
         .nth(1)
-        .ok_or_else(|| "Usage: gearlang <file.gear>".to_string())?;
+        .ok_or_else(|| "Usage: actlang <file.act>".to_string())?;
 
-    if !path.ends_with(".gear") {
-        return Err("Expected a .gear file".into());
+    if !path.ends_with(".act") {
+        return Err("Expected a .act file".into());
     }
 
     let source =
@@ -54,7 +54,7 @@ fn run() -> Result<(), String> {
 
     let mut interpreter = Interpreter::new();
 
-    gearlang_stdlib::register(&mut interpreter);
+    actlang_stdlib::register(&mut interpreter);
 
     interpreter.interpret_file(&path).map_err(|error| {
         format!(

@@ -1,4 +1,4 @@
-use gearlang_core::Span;
+use actlang_core::Span;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {

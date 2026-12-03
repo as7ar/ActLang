@@ -1,9 +1,0 @@
-[package]
-name = "gearlang-runtime"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
-gearlang-core = { path = "../gearlang-core" }
-gearlang-lexer = { path = "../gearlang-lexer" }
-gearlang-parser = { path = "../gearlang-parser" }
