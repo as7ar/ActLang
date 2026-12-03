@@ -116,6 +116,16 @@ mod tests {
     }
 
     #[test]
+    fn environment_rejects_assignment_with_wrong_declared_type() {
+        let mut environment = Environment::new();
+        environment.define_typed("count", Value::Integer(1), false, Some(TypeName::Int)).unwrap();
+        assert_eq!(
+            environment.assign("count", Value::String("wrong".into())),
+            Err(EnvironmentError::TypeMismatch("count".into()))
+        );
+    }
+
+    #[test]
     fn environment_rejects_undefined_variable() {
         let environment = Environment::new();
 
