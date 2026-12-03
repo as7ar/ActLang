@@ -213,6 +213,22 @@ mod tests {
     }
 
     #[test]
+    fn parse_compound_assignment() {
+        let program = parse("var value = 1; value += 2;").unwrap();
+        let StatementKind::Expression(expression) = &program.statements[1].kind else {
+            panic!("Expected assignment expression");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::Assignment { .. }));
+    }
+
+    #[test]
+    fn parse_increment_expression() {
+        let program = parse("var value = 1; value++; ++value;").unwrap();
+        assert!(matches!(program.statements[1].kind, StatementKind::Expression(Expression { kind: ExpressionKind::Assignment { .. }, .. })));
+        assert!(matches!(program.statements[2].kind, StatementKind::Expression(Expression { kind: ExpressionKind::Assignment { .. }, .. })));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
