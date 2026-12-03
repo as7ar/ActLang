@@ -102,6 +102,11 @@ pub enum ExpressionKind {
         name: String,
         value: Box<Expression>,
     },
+    MemberAssignment {
+        object: Box<Expression>,
+        name: String,
+        value: Box<Expression>,
+    },
 
     Call {
         callee: Vec<String>,
