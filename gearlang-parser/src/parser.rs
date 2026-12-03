@@ -63,11 +63,37 @@ impl<'a> Parser<'a> {
             return self.parse_match_statement();
         }
 
+        if self.match_token(&TokenKind::While) {
+            return self.parse_while_statement();
+        }
+
+        if self.match_token(&TokenKind::Break) {
+            let start = self.previous_span();
+            let end = self.consume(&TokenKind::Semicolon, "Expected ';' after break")?.span;
+            return Ok(Statement { kind: StatementKind::Break, span: Span::new(start.start, end.end) });
+        }
+
+        if self.match_token(&TokenKind::Continue) {
+            let start = self.previous_span();
+            let end = self.consume(&TokenKind::Semicolon, "Expected ';' after continue")?.span;
+            return Ok(Statement { kind: StatementKind::Continue, span: Span::new(start.start, end.end) });
+        }
+
         if self.match_token(&TokenKind::LeftBrace) {
             return self.parse_block_statement();
         }
 
         self.parse_expression_statement()
+    }
+
+    fn parse_while_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+        let condition = self.parse_expression(0)?;
+        let body = Box::new(self.parse_required_block()?);
+        Ok(Statement {
+            span: Span::new(start.start, body.span.end),
+            kind: StatementKind::While { condition, body },
+        })
     }
 
     fn parse_match_statement(&mut self) -> Result<Statement, ParserError> {
