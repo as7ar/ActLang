@@ -287,6 +287,16 @@ mod tests {
     }
 
     #[test]
+    fn parse_import_with_alias() {
+        let program = parse("import stdlib.io as io;").unwrap();
+        assert!(matches!(
+            &program.statements[0].kind,
+            StatementKind::Import { path, alias: Some(alias) }
+                if path == &["stdlib", "io"] && alias == "io"
+        ));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
