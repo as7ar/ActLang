@@ -456,25 +456,20 @@ impl<'a> Parser<'a> {
             self.advance();
 
             if operator == BinaryOperator::Assign {
-                let name = match left.kind {
-                    ExpressionKind::Identifier(name) => name,
-                    _ => {
-                        return Err(ParserError {
-                            message: "Invalid assignment target".into(),
-                            span: left.span,
-                        });
-                    }
-                };
-
+                let target = left.kind.clone();
                 let value = self.parse_expression(precedence)?;
                 let span = Span::new(left.span.start, value.span.end);
 
-                left = Expression {
-                    kind: ExpressionKind::Assignment {
-                        name,
-                        value: Box::new(value),
+                left = match target {
+                    ExpressionKind::Identifier(name) => Expression {
+                        kind: ExpressionKind::Assignment { name, value: Box::new(value) },
+                        span,
                     },
-                    span,
+                    ExpressionKind::Member { object, name } => Expression {
+                        kind: ExpressionKind::MemberAssignment { object, name, value: Box::new(value) },
+                        span,
+                    },
+                    _ => return Err(ParserError { message: "Invalid assignment target".into(), span: left.span }),
                 };
 
                 continue;
