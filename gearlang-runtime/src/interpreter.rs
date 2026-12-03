@@ -320,6 +320,7 @@ impl Interpreter {
                 Self::numeric_operation(left, right, operator, span)
             }
 
+            Assign => Err(RuntimeError::new("Invalid assignment operator", span)),
             Equal => Ok(Value::Boolean(left == right)),
             NotEqual => Ok(Value::Boolean(left != right)),
 
