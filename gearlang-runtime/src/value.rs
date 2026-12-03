@@ -9,6 +9,7 @@ pub enum Value {
     Character(char),
     Null,
     Struct { name: String, fields: HashMap<String, Value> },
+    Array(Vec<Value>),
 
 impl Value {
     pub fn type_name(&self) -> &'static str {
@@ -20,6 +21,7 @@ impl Value {
             Self::Character(_) => "char",
             Self::Null => "null",
             Self::Struct { .. } => "struct",
+            Self::Array(_) => "array",
         }
     }
 
@@ -42,6 +44,7 @@ impl fmt::Display for Value {
             Self::Character(value) => write!(formatter, "{value}"),
             Self::Null => write!(formatter, "null"),
             Self::Struct { name, fields } => write!(formatter, "{name} {fields:?}"),
+            Self::Array(values) => write!(formatter, "{values:?}"),
         }
     }
 }
