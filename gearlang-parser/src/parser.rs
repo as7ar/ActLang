@@ -703,56 +703,6 @@ impl<'a> Parser<'a> {
         Ok(object)
     }
 
-    fn parse_member_call(&mut self, mut expression: Expression) -> Result<Expression, ParserError> {
-        let mut callee = match expression.kind {
-            ExpressionKind::Identifier(name) => vec![name],
-            ExpressionKind::Call { callee, arguments } => {
-                expression.kind = ExpressionKind::Call { callee, arguments };
-                return Err(ParserError {
-                    message: "Nested member calls are not supported".into(),
-                    span: expression.span,
-                });
-            }
-            _ => {
-                return Err(ParserError {
-                    message: "Expected identifier before '.'".into(),
-                    span: expression.span,
-                });
-            }
-        };
-
-        while self.match_token(&TokenKind::Dot) {
-            callee.push(self.consume_identifier("Expected member name")?);
-
-            if !self.check(&TokenKind::Dot) {
-                break;
-            }
-        }
-
-        self.consume(&TokenKind::LeftParen, "Expected '(' after function name")?;
-
-        let mut arguments = Vec::new();
-
-        if !self.check(&TokenKind::RightParen) {
-            loop {
-                arguments.push(self.parse_expression(0)?);
-
-                if !self.match_token(&TokenKind::Comma) {
-                    break;
-                }
-            }
-        }
-
-        let end = self
-            .consume(&TokenKind::RightParen, "Expected ')' after arguments")?
-            .span;
-
-        Ok(Expression {
-            kind: ExpressionKind::Call { callee, arguments },
-            span: Span::new(expression.span.start, end.end),
-        })
-    }
-
     fn make_assignment(
         target: Expression,
         value: Expression,
