@@ -668,4 +668,22 @@ mod tests {
 
         assert!(interpreter.evaluate(&expression).is_err());
     }
+    #[test]
+    fn interpreter_imports_relative_source_modules() {
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("gearlang-module-test-{}", std::process::id()));
+        let modules = root.join("modules");
+        fs::create_dir_all(&modules).unwrap();
+        fs::write(modules.join("core.gear"), "fn helper(): int { return 42; } fn value(): int { return helper(); }").unwrap();
+        let entry = root.join("main.gear");
+        fs::write(&entry, "import ./modules/core; var result: int = core.value();").unwrap();
+
+        let mut interpreter = Interpreter::new();
+        interpreter.interpret_file(&entry).unwrap();
+        assert_eq!(interpreter.environment().borrow().get("result"), Ok(Value::Integer(42)));
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
 }

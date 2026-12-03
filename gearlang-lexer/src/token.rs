@@ -8,6 +8,10 @@ pub enum TokenKind {
     // Keywords
     #[token("import")]
     Import,
+    #[token("define")]
+    Define,
+    #[regex(r#"https?://[A-Za-z0-9._/-]+"#, |lex| lex.slice().to_owned())]
+    Url(String),
     #[token("as")]
     As,
     #[token("var")]

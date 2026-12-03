@@ -42,6 +42,10 @@ impl<'a> Parser<'a> {
             return self.parse_import_statement();
         }
 
+        if self.match_token(&TokenKind::Define) {
+            return self.parse_define_statement();
+        }
+
         if self.match_token(&TokenKind::Var) {
             let start = self.previous_span();
             return self.parse_variable_declaration(false, start);
@@ -220,26 +224,41 @@ impl<'a> Parser<'a> {
 
     fn parse_import_statement(&mut self) -> Result<Statement, ParserError> {
         let start = self.previous_span();
-        let mut path = vec![self.consume_identifier("Expected module name")?];
-
-        while self.match_token(&TokenKind::Dot) {
-            path.push(self.consume_identifier("Expected module name after '.'")?);
+        let mut path = Vec::new();
+        if self.match_token(&TokenKind::Dot) {
+            path.push(".".into());
+            if self.match_token(&TokenKind::Dot) { path.push("..".into()); }
+            self.consume(&TokenKind::Slash, "Expected '/' after relative path prefix")?;
+            path.push(self.consume_identifier("Expected path after relative path prefix")?);
+        } else {
+            path.push(self.consume_identifier("Expected module name")?);
         }
-
+        loop {
+            if self.match_token(&TokenKind::Slash) {
+                path.push(self.consume_identifier("Expected path segment after '/'")?);
+            } else if self.match_token(&TokenKind::Dot) {
+                path.push(self.consume_identifier("Expected module name after '.'")?);
+            } else { break; }
+        }
         let alias = if self.match_token(&TokenKind::As) {
             Some(self.consume_identifier("Expected alias name")?)
-        } else {
-            None
+        } else { None };
+        if self.check(&TokenKind::Semicolon) { self.advance(); }
+        let end = self.previous_span();
+        Ok(Statement { kind: StatementKind::Import { path, alias }, span: Span::new(start.start, end.end) })
+    }
+
+    fn parse_define_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+        let token = self.advance().ok_or_else(|| self.error("Expected Git repository URL"))?;
+        let url = match token.kind {
+            TokenKind::Url(url) | TokenKind::StringLiteral(url) => url,
+            _ => return Err(ParserError { message: "Expected an HTTP(S) repository URL".into(), span: token.span }),
         };
-
-        let end = self
-            .consume(&TokenKind::Semicolon, "Expected ';' after import")?
-            .span;
-
-        Ok(Statement {
-            kind: StatementKind::Import { path, alias },
-            span: Span::new(start.start, end.end),
-        })
+        let alias = self.consume_identifier("Expected repository alias")?;
+        if self.check(&TokenKind::Semicolon) { self.advance(); }
+        let end = self.previous_span();
+        Ok(Statement { kind: StatementKind::Define { url, alias }, span: Span::new(start.start, end.end) })
     }
 
     fn parse_variable_declaration(

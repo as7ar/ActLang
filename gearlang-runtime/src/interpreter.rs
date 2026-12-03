@@ -1,5 +1,13 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
-use std::collections::HashSet;
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet, hash_map::DefaultHasher},
+    fs,
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    process::Command,
+    rc::Rc,
+};
+use gearlang_lexer::Lexer;
 use gearlang_core::Span;
 use gearlang_parser::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
@@ -23,6 +31,7 @@ struct UserFunction {
     parameters: Vec<FunctionParameter>,
     return_type: Option<TypeName>,
     body: Statement,
+    namespace: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +60,11 @@ pub struct Interpreter {
     imports: HashMap<String, Vec<String>>,
     user_functions: HashMap<Vec<String>, UserFunction>,
     structs: HashMap<String, Vec<StructField>>,
+    repositories: HashMap<String, String>,
+    current_file: Option<PathBuf>,
+    namespace: Vec<String>,
+    loading_modules: HashSet<PathBuf>,
+    loaded_modules: HashSet<PathBuf>,
 }
 
 impl Interpreter {
@@ -62,6 +76,11 @@ impl Interpreter {
             imports: HashMap::new(),
             user_functions: HashMap::new(),
             structs: HashMap::new(),
+            repositories: HashMap::new(),
+            current_file: None,
+            namespace: Vec::new(),
+            loading_modules: HashSet::new(),
+            loaded_modules: HashSet::new(),
         }
     }
 
@@ -81,6 +100,21 @@ impl Interpreter {
         self.functions.insert(path, Rc::new(function));
     }
 
+
+    pub fn interpret_file(&mut self, path: impl AsRef<Path>) -> Result<(), RuntimeError> {
+        let path = fs::canonicalize(path.as_ref()).map_err(|error| RuntimeError::new(format!("Failed to resolve source file: {error}"), Span::new(0, 0)))?;
+        let source = fs::read_to_string(&path).map_err(|error| RuntimeError::new(format!("Failed to read '{}': {error}", path.display()), Span::new(0, 0)))?;
+        let program = Self::parse_source(&source)?;
+        let previous = self.current_file.replace(path);
+        let result = self.interpret(&program);
+        self.current_file = previous;
+        result
+    }
+
+    fn parse_source(source: &str) -> Result<Program, RuntimeError> {
+        let tokens = Lexer::tokenize(source).into_iter().map(|token| token.map_err(|span| RuntimeError::new("Lexical error in imported module", span))).collect::<Result<Vec<_>, _>>()?;
+        gearlang_parser::Parser::parse(&tokens).map_err(|error| RuntimeError::new(error.message, error.span))
+    }
 
     pub fn interpret(&mut self, program: &Program) -> Result<(), RuntimeError> {
         for statement in &program.statements {
@@ -257,6 +291,14 @@ impl Interpreter {
                     }
                 }
 
+                if !self.user_functions.contains_key(&resolved_path) && !self.namespace.is_empty() {
+                    let mut local_path = self.namespace.clone();
+                    local_path.extend(callee.iter().cloned());
+                    if self.user_functions.contains_key(&local_path) {
+                        resolved_path = local_path;
+                    }
+                }
+
                 let function = self.user_functions.get(&resolved_path).cloned().ok_or_else(|| {
                     RuntimeError::new(format!("Unknown function: {}", resolved_path.join(".")), expression.span)
                 })?;
@@ -269,6 +311,7 @@ impl Interpreter {
                 }
 
                 let previous = self.environment.clone();
+                let previous_namespace = std::mem::replace(&mut self.namespace, function.namespace.clone());
                 self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
                 let result = (|| {
                     for (parameter, value) in function.parameters.iter().zip(values) {
@@ -304,6 +347,7 @@ impl Interpreter {
                     Ok(value)
                 })();
                 self.environment = previous;
+                self.namespace = previous_namespace;
                 result
             }
         }
@@ -315,26 +359,44 @@ impl Interpreter {
 
     fn execute_statement(&mut self, statement: &Statement) -> Result<ControlFlow, RuntimeError> {
         match &statement.kind {
+            StatementKind::Define { url, alias } => {
+                let normalized = url.trim_end_matches('/').trim_end_matches(".git");
+                let parts: Vec<_> = normalized.trim_start_matches("https://").trim_start_matches("http://").split('/').collect();
+                if (!normalized.starts_with("https://github.com/") && !normalized.starts_with("http://github.com/")) || parts.len() != 3 || parts.iter().any(|part| part.is_empty()) {
+                    return Err(RuntimeError::new("Expected a GitHub repository URL in owner/repository format", statement.span));
+                }
+                if self.repositories.insert(alias.clone(), normalized.to_string()).is_some() {
+                    return Err(RuntimeError::new(format!("Repository alias already defined: {alias}"), statement.span));
+                }
+            }
             StatementKind::Import { path, alias } => {
-                if !self.modules.contains(path) {
-                    return Err(RuntimeError::new(
-                        format!("Module not found: {}", path.join(".")),
-                        statement.span,
-                    ));
-                }
-
-                let name = alias
-                    .clone()
-                    .unwrap_or_else(|| path.last().cloned().unwrap_or_default());
-
+                let name = alias.clone().unwrap_or_else(|| path.last().cloned().unwrap_or_default());
                 if self.imports.contains_key(&name) {
-                    return Err(RuntimeError::new(
-                        format!("Module alias already imported: {name}"),
-                        statement.span,
-                    ));
+                    return Err(RuntimeError::new(format!("Module alias already imported: {name}"), statement.span));
                 }
-
-                self.imports.insert(name, path.clone());
+                if self.modules.contains(path) {
+                    self.imports.insert(name, path.clone());
+                } else {
+                    let (module_file, mut namespace) = self.resolve_module_path(path, statement.span)?;
+                    if alias.is_some() { namespace = vec![name.clone()]; }
+                    self.imports.insert(name, namespace.clone());
+                    if !self.loading_modules.contains(&module_file) && !self.loaded_modules.contains(&module_file) {
+                        self.loading_modules.insert(module_file.clone());
+                        let loaded = (|| {
+                            let source = fs::read_to_string(&module_file).map_err(|error| RuntimeError::new(format!("Failed to read module '{}': {error}", module_file.display()), statement.span))?;
+                            let program = Self::parse_source(&source)?;
+                            let previous_file = self.current_file.replace(module_file.clone());
+                            let previous_namespace = std::mem::replace(&mut self.namespace, namespace);
+                            let result = self.interpret(&program);
+                            self.namespace = previous_namespace;
+                            self.current_file = previous_file;
+                            result
+                        })();
+                        self.loading_modules.remove(&module_file);
+                        loaded?;
+                        self.loaded_modules.insert(module_file);
+                    }
+                }
             }
             StatementKind::VariableDeclaration {
                 name,
@@ -462,7 +524,8 @@ impl Interpreter {
                 self.structs.insert(name.clone(), fields.clone());
             }
             StatementKind::Function { name, parameters, return_type, body } => {
-                let path = vec![name.clone()];
+                let mut path = self.namespace.clone();
+                path.push(name.clone());
                 if self.user_functions.contains_key(&path) {
                     return Err(RuntimeError::new(format!("Function already declared: {name}"), statement.span));
                 }
@@ -470,6 +533,7 @@ impl Interpreter {
                     parameters: parameters.clone(),
                     return_type: return_type.clone(),
                     body: (**body).clone(),
+                    namespace: self.namespace.clone(),
                 });
             }
 
@@ -479,6 +543,40 @@ impl Interpreter {
         }
 
         Ok(ControlFlow::Normal)
+    }
+
+    fn resolve_module_path(&self, path: &[String], span: Span) -> Result<(PathBuf, Vec<String>), RuntimeError> {
+        let (base, segments, namespace) = if let Some(repository) = self.repositories.get(&path[0]) {
+            (Self::repository_cache(repository, span)?, path[1..].to_vec(), vec![path.last().cloned().unwrap_or_else(|| path[0].clone())])
+        } else {
+            let current = self.current_file.as_ref().ok_or_else(|| RuntimeError::new("Relative imports require a source file context", span))?;
+            let mut segments = path.to_vec();
+            if segments.first().is_some_and(|part| part == ".") { segments.remove(0); }
+            (current.parent().unwrap_or_else(|| Path::new(".")).to_path_buf(), segments, vec![path.last().cloned().unwrap_or_default()])
+        };
+        let mut target = base;
+        for segment in segments { target.push(segment); }
+        let candidates = [target.with_extension("gear"), target.join("mod.gear"), target.join("main.gear")];
+        let file = candidates.into_iter().find(|candidate| candidate.is_file()).ok_or_else(|| RuntimeError::new(format!("Module source not found: {}", target.display()), span))?;
+        let file = fs::canonicalize(&file).unwrap_or(file);
+        Ok((file, namespace))
+    }
+
+    fn repository_cache(repository: &str, span: Span) -> Result<PathBuf, RuntimeError> {
+        let mut hasher = DefaultHasher::new();
+        repository.hash(&mut hasher);
+        let root = std::env::var_os("GEARLANG_MODULE_CACHE").map(PathBuf::from)
+            .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|path| PathBuf::from(path).join("gearlang/modules")))
+            .or_else(|| std::env::var_os("HOME").map(|path| PathBuf::from(path).join(".cache/gearlang/modules")))
+            .unwrap_or_else(|| std::env::temp_dir().join("gearlang/modules"));
+        let destination = root.join(format!("{:016x}", hasher.finish()));
+        if destination.join(".git").is_dir() { return Ok(destination); }
+        fs::create_dir_all(&root).map_err(|error| RuntimeError::new(format!("Failed to create module cache: {error}"), span))?;
+        if destination.exists() { fs::remove_dir_all(&destination).map_err(|error| RuntimeError::new(format!("Failed to clear incomplete module cache: {error}"), span))?; }
+        let output = Command::new("git").args(["clone", "--depth", "1", repository, destination.to_string_lossy().as_ref()])
+            .output().map_err(|error| RuntimeError::new(format!("Failed to execute git: {error}"), span))?;
+        if !output.status.success() { return Err(RuntimeError::new(format!("Git clone failed: {}", String::from_utf8_lossy(&output.stderr)), span)); }
+        Ok(destination)
     }
 
     fn matches_type(ty: &TypeName, value: &Value) -> bool {

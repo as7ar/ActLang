@@ -30,6 +30,10 @@ pub enum StatementKind {
         path: Vec<String>,
         alias: Option<String>,
     },
+    Define {
+        url: String,
+        alias: String,
+    },
     Match {
         value: Expression,
         arms: Vec<MatchArm>,
