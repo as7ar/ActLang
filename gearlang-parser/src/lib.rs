@@ -229,6 +229,19 @@ mod tests {
     }
 
     #[test]
+    fn parse_while_and_for_in_loops() {
+        let program = parse("while true { break; } for character in \"gear\" { continue; }").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::While { .. }));
+        assert!(matches!(program.statements[1].kind, StatementKind::For { .. }));
+    }
+
+    #[test]
+    fn parse_function_and_return() {
+        let program = parse("function add(a: int, b: int): int { return a + b; }").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::Function { .. }));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
