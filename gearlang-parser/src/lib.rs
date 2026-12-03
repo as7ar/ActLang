@@ -269,6 +269,15 @@ mod tests {
     }
 
     #[test]
+    fn parse_index_assignment() {
+        let program = parse("values[0] = 42;").unwrap();
+        let StatementKind::Expression(expression) = &program.statements[0].kind else {
+            panic!("Expected indexed assignment");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::IndexAssignment { .. }));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
