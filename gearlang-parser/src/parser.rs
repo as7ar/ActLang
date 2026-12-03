@@ -403,24 +403,18 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 self.advance();
-                let name = match &left.kind {
-                    ExpressionKind::Identifier(name) => name.clone(),
-                    _ => return Err(ParserError { message: "Invalid assignment target".into(), span: left.span }),
-                };
-                let target = Expression { kind: ExpressionKind::Identifier(name.clone()), span: left.span };
+                let target = left.clone();
                 let right = self.parse_expression(1)?;
+                let span = Span::new(left.span.start, right.span.end);
                 let value = Expression {
-                    span: Span::new(left.span.start, right.span.end),
                     kind: ExpressionKind::Binary {
-                        left: Box::new(target),
+                        left: Box::new(target.clone()),
                         operator,
                         right: Box::new(right),
                     },
+                    span,
                 };
-                left = Expression {
-                    span: value.span,
-                    kind: ExpressionKind::Assignment { name, value: Box::new(value) },
-                };
+                left = Self::make_assignment(target, value, span)?;
                 continue;
             }
 
@@ -431,17 +425,21 @@ impl<'a> Parser<'a> {
                     self.advance();
                     BinaryOperator::Subtract
                 };
-                let name = match &left.kind {
-                    ExpressionKind::Identifier(name) => name.clone(),
-                    _ => return Err(ParserError { message: "Invalid increment target".into(), span: left.span }),
+                let target = left.clone();
+                let one = Expression {
+                    kind: ExpressionKind::Literal(Literal::Integer(1)),
+                    span: self.previous_span(),
                 };
-                let target = Expression { kind: ExpressionKind::Identifier(name.clone()), span: left.span };
-                let one = Expression { kind: ExpressionKind::Literal(Literal::Integer(1)), span: self.previous_span() };
+                let span = Span::new(left.span.start, one.span.end);
                 let value = Expression {
-                    span: Span::new(left.span.start, one.span.end),
-                    kind: ExpressionKind::Binary { left: Box::new(target), operator, right: Box::new(one) },
+                    kind: ExpressionKind::Binary {
+                        left: Box::new(target.clone()),
+                        operator,
+                        right: Box::new(one),
+                    },
+                    span,
                 };
-                left = Expression { span: value.span, kind: ExpressionKind::Assignment { name, value: Box::new(value) } };
+                left = Self::make_assignment(target, value, span)?;
                 continue;
             }
 
@@ -548,16 +546,20 @@ impl<'a> Parser<'a> {
                     BinaryOperator::Subtract
                 };
                 let target = self.parse_expression(12)?;
-                let name = match &target.kind {
-                    ExpressionKind::Identifier(name) => name.clone(),
-                    _ => return Err(ParserError { message: "Invalid increment target".into(), span: target.span }),
+                let one = Expression {
+                    kind: ExpressionKind::Literal(Literal::Integer(1)),
+                    span: token.span,
                 };
-                let one = Expression { kind: ExpressionKind::Literal(Literal::Integer(1)), span: token.span };
+                let span = Span::new(token.span.start, target.span.end);
                 let value = Expression {
-                    span: Span::new(token.span.start, target.span.end),
-                    kind: ExpressionKind::Binary { left: Box::new(target), operator, right: Box::new(one) },
+                    kind: ExpressionKind::Binary {
+                        left: Box::new(target.clone()),
+                        operator,
+                        right: Box::new(one),
+                    },
+                    span,
                 };
-                Ok(Expression { span: value.span, kind: ExpressionKind::Assignment { name, value: Box::new(value) } })
+                Self::make_assignment(target, value, span)
             }
 
             TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde => {
@@ -749,6 +751,34 @@ impl<'a> Parser<'a> {
             kind: ExpressionKind::Call { callee, arguments },
             span: Span::new(expression.span.start, end.end),
         })
+    }
+
+    fn make_assignment(
+        target: Expression,
+        value: Expression,
+        span: Span,
+    ) -> Result<Expression, ParserError> {
+        let kind = match target.kind {
+            ExpressionKind::Identifier(name) => ExpressionKind::Assignment {
+                name,
+                value: Box::new(value),
+            },
+            ExpressionKind::Member { object, name } => ExpressionKind::MemberAssignment {
+                object,
+                name,
+                value: Box::new(value),
+            },
+            ExpressionKind::Index { object, index } => ExpressionKind::IndexAssignment {
+                object,
+                index,
+                value: Box::new(value),
+            },
+            _ => return Err(ParserError {
+                message: "Invalid assignment target".into(),
+                span: target.span,
+            }),
+        };
+        Ok(Expression { kind, span })
     }
 
     fn current_compound_operator(&self) -> Option<BinaryOperator> {
