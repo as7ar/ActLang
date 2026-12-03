@@ -1,7 +1,10 @@
-let name = "GearLang";
-let version = 1;
-let is_ready = true;
+var name = "GearLang";
+var version = 1;
+const var is_ready = true;
 
-stdlib.print(name);
-stdlib.print(version);
-stdlib.print(is_ready);
+version = 2;
+is_ready = false;
+
+stdlib.println(name);
+stdlib.println(version);
+stdlib.println(is_ready);
