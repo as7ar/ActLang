@@ -167,8 +167,6 @@ impl<'a> Parser<'a> {
                 "Expected ';' after variable declaration",
             )?;
 
-        let start = self.previous_span();
-
         Ok(Statement {
             kind: StatementKind::VariableDeclaration {
                 name,
@@ -372,15 +370,21 @@ impl<'a> Parser<'a> {
                 span: token.span,
             }),
 
+            TokenKind::Null => Ok(Expression {
+                kind: ExpressionKind::Literal(Literal::Null),
+                span: token.span,
+            }),
+
             TokenKind::Identifier(name) => Ok(Expression {
                 kind: ExpressionKind::Identifier(name),
                 span: token.span,
             }),
 
-            TokenKind::Minus | TokenKind::Bang => {
+            TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde => {
                 let operator = match token.kind {
                     TokenKind::Minus => UnaryOperator::Negate,
                     TokenKind::Bang => UnaryOperator::Not,
+                    TokenKind::Tilde => UnaryOperator::BitNot,
                     _ => unreachable!(),
                 };
 
@@ -522,6 +526,11 @@ impl<'a> Parser<'a> {
             TokenKind::Star => (BinaryOperator::Multiply, 7),
             TokenKind::Slash => (BinaryOperator::Divide, 7),
             TokenKind::Percent => (BinaryOperator::Modulo, 7),
+            TokenKind::And => (BinaryOperator::BitAnd, 4),
+            TokenKind::Or => (BinaryOperator::BitOr, 2),
+            TokenKind::Xor => (BinaryOperator::BitXor, 3),
+            TokenKind::ShiftLeft => (BinaryOperator::ShiftLeft, 5),
+            TokenKind::ShiftRight => (BinaryOperator::ShiftRight, 5),
             _ => return None,
         })
     }
