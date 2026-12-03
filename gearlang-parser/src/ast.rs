@@ -45,6 +45,19 @@ pub enum StatementKind {
     },
     Break,
     Continue,
+    Function {
+        name: String,
+        parameters: Vec<FunctionParameter>,
+        return_type: Option<TypeName>,
+        body: Box<Statement>,
+    },
+    Return(Option<Expression>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionParameter {
+    pub name: String,
+    pub ty: Option<TypeName>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
