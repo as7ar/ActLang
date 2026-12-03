@@ -344,14 +344,14 @@ impl Interpreter {
                     return Err(RuntimeError::new("Bitwise operators require integer values", span));
                 };
                 let value = match operator {
-                    BitAnd => a & b,
-                    BitOr => a | b,
-                    BitXor => a ^ b,
-                    ShiftLeft => a.checked_shl(u32::try_from(b).unwrap_or(u32::MAX)),
-                    ShiftRight => a.checked_shr(u32::try_from(b).unwrap_or(u32::MAX)),
+                    BitAnd => Some(a & b),
+                    BitOr => Some(a | b),
+                    BitXor => Some(a ^ b),
+                    ShiftLeft => u32::try_from(b).ok().and_then(|shift| a.checked_shl(shift)),
+                    ShiftRight => u32::try_from(b).ok().and_then(|shift| a.checked_shr(shift)),
                     _ => unreachable!(),
                 };
-                value.map(Value::Integer).ok_or_else(|| RuntimeError::new("Invalid shift amount or integer overflow", span))
+                value.map(Value::Integer).ok_or_else(|| RuntimeError::new("Invalid shift amount", span))
             }
         }
     }
