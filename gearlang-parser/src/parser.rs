@@ -1,5 +1,5 @@
-use gearlang_core::Span;
-use gearlang_lexer::{Token, TokenKind};
+use actlang_core::Span;
+use actlang_lexer::{Token, TokenKind};
 
 use crate::ast::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,

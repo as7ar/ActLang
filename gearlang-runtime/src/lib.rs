@@ -8,8 +8,8 @@ pub use value::*;
 
 #[cfg(test)]
 mod tests {
-    use gearlang_core::Span;
-    use gearlang_parser::{
+    use actlang_core::Span;
+    use actlang_parser::{
         BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind, FunctionParameter, TypeName,
     };
 
@@ -431,8 +431,8 @@ mod tests {
             kind: StatementKind::Struct {
                 name: "Point".into(),
                 fields: vec![
-                    gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int },
-                    gearlang_parser::StructField { name: "y".into(), ty: TypeName::Int },
+                    actlang_parser::StructField { name: "x".into(), ty: TypeName::Int },
+                    actlang_parser::StructField { name: "y".into(), ty: TypeName::Int },
                 ],
             },
             span: span(),
@@ -458,7 +458,7 @@ mod tests {
         let point = Statement {
             kind: StatementKind::Struct {
                 name: "Point".into(),
-                fields: vec![gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+                fields: vec![actlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
             },
             span: span(),
         };
@@ -520,7 +520,7 @@ mod tests {
         let point = Statement {
             kind: StatementKind::Struct {
                 name: "Point".into(),
-                fields: vec![gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+                fields: vec![actlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
             },
             span: span(),
         };

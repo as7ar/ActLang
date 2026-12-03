@@ -1,5 +1,5 @@
 [package]
-name = "gearlang-core"
+name = "actlang-core"
 version.workspace = true
 edition.workspace = true
 

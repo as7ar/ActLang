@@ -1,8 +1,8 @@
 [package]
-name = "gearlang-parser"
+name = "actlang-parser"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-gearlang-core = { path = "../gearlang-core" }
-gearlang-lexer = { path = "../gearlang-lexer" }
+actlang-core = { package = "actlang-core", path = "../gearlang-core" }
+actlang-lexer = { package = "actlang-lexer", path = "../gearlang-lexer" }

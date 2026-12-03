@@ -26,17 +26,17 @@ impl Diagnostic {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GearError {
+pub struct ActError {
     pub diagnostic: Diagnostic,
 }
 
-impl GearError {
+impl ActError {
     pub fn new(diagnostic: Diagnostic) -> Self {
         Self { diagnostic }
     }
 }
 
-impl Display for GearError {
+impl Display for ActError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -46,6 +46,6 @@ impl Display for GearError {
     }
 }
 
-impl std::error::Error for GearError {}
+impl std::error::Error for ActError {}
 
-pub type Result<T> = std::result::Result<T, GearError>;
+pub type Result<T> = std::result::Result<T, ActError>;

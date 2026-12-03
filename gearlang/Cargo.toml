@@ -1,11 +1,11 @@
 [package]
-name = "gearlang"
+name = "actlang"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-gearlang-core = { path = "../gearlang-core" }
-gearlang-lexer = { path = "../gearlang-lexer" }
-gearlang-parser = { path = "../gearlang-parser" }
-gearlang-runtime = { path = "../gearlang-runtime" }
-gearlang-stdlib = { path = "../gearlang-stdlib" }
+actlang-core = { package = "actlang-core", path = "../gearlang-core" }
+actlang-lexer = { package = "actlang-lexer", path = "../gearlang-lexer" }
+actlang-parser = { package = "actlang-parser", path = "../gearlang-parser" }
+actlang-runtime = { package = "actlang-runtime", path = "../gearlang-runtime" }
+actlang-stdlib = { package = "actlang-stdlib", path = "../gearlang-stdlib" }

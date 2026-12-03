@@ -1,4 +1,4 @@
-use gearlang_core::Span;
+use actlang_core::Span;
 use logos::Logos;
 
 use crate::token::{Token, TokenKind};

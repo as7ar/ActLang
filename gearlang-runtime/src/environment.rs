@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::Value;
-use gearlang_parser::TypeName;
+use actlang_parser::TypeName;
 
 pub type EnvironmentRef = Rc<RefCell<Environment>>;
 

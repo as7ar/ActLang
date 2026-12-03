@@ -7,7 +7,7 @@ pub use parser::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gearlang_lexer::Lexer;
+    use actlang_lexer::Lexer;
 
     fn parse(source: &str) -> Result<Program, ParserError> {
         let tokens = Lexer::tokenize(source)

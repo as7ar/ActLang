@@ -7,9 +7,9 @@ use std::{
     process::Command,
     rc::Rc,
 };
-use gearlang_lexer::Lexer;
-use gearlang_core::Span;
-use gearlang_parser::{
+use actlang_lexer::Lexer;
+use actlang_core::Span;
+use actlang_parser::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
     UnaryOperator, TypeName, FunctionParameter, StructField,
 };
@@ -113,7 +113,7 @@ impl Interpreter {
 
     fn parse_source(source: &str) -> Result<Program, RuntimeError> {
         let tokens = Lexer::tokenize(source).into_iter().map(|token| token.map_err(|span| RuntimeError::new("Lexical error in imported module", span))).collect::<Result<Vec<_>, _>>()?;
-        gearlang_parser::Parser::parse(&tokens).map_err(|error| RuntimeError::new(error.message, error.span))
+        actlang_parser::Parser::parse(&tokens).map_err(|error| RuntimeError::new(error.message, error.span))
     }
 
     pub fn interpret(&mut self, program: &Program) -> Result<(), RuntimeError> {
@@ -556,7 +556,7 @@ impl Interpreter {
         };
         let mut target = base;
         for segment in segments { target.push(segment); }
-        let candidates = [target.with_extension("gear"), target.join("mod.gear"), target.join("main.gear")];
+        let candidates = [target.with_extension("gear"), target.join("mod.act"), target.join("main.act")];
         let file = candidates.into_iter().find(|candidate| candidate.is_file()).ok_or_else(|| RuntimeError::new(format!("Module source not found: {}", target.display()), span))?;
         let file = fs::canonicalize(&file).unwrap_or(file);
         Ok((file, namespace))
@@ -566,9 +566,9 @@ impl Interpreter {
         let mut hasher = DefaultHasher::new();
         repository.hash(&mut hasher);
         let root = std::env::var_os("GEARLANG_MODULE_CACHE").map(PathBuf::from)
-            .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|path| PathBuf::from(path).join("gearlang/modules")))
-            .or_else(|| std::env::var_os("HOME").map(|path| PathBuf::from(path).join(".cache/gearlang/modules")))
-            .unwrap_or_else(|| std::env::temp_dir().join("gearlang/modules"));
+            .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|path| PathBuf::from(path).join("actlang/modules")))
+            .or_else(|| std::env::var_os("HOME").map(|path| PathBuf::from(path).join(".cache/actlang/modules")))
+            .unwrap_or_else(|| std::env::temp_dir().join("actlang/modules"));
         let destination = root.join(format!("{:016x}", hasher.finish()));
         if destination.join(".git").is_dir() { return Ok(destination); }
         fs::create_dir_all(&root).map_err(|error| RuntimeError::new(format!("Failed to create module cache: {error}"), span))?;

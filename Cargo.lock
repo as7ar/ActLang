@@ -18,49 +18,49 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
-name = "gearlang"
+name = "actlang"
 version = "0.1.0"
 dependencies = [
- "gearlang-core",
- "gearlang-lexer",
- "gearlang-parser",
- "gearlang-runtime",
- "gearlang-stdlib",
+ "actlang-core",
+ "actlang-lexer",
+ "actlang-parser",
+ "actlang-runtime",
+ "actlang-stdlib",
 ]
 
 [[package]]
-name = "gearlang-core"
+name = "actlang-core"
 version = "0.1.0"
 
 [[package]]
-name = "gearlang-lexer"
+name = "actlang-lexer"
 version = "0.1.0"
 dependencies = [
- "gearlang-core",
+ "actlang-core",
  "logos",
 ]
 
 [[package]]
-name = "gearlang-parser"
+name = "actlang-parser"
 version = "0.1.0"
 dependencies = [
- "gearlang-core",
- "gearlang-lexer",
+ "actlang-core",
+ "actlang-lexer",
 ]
 
 [[package]]
-name = "gearlang-runtime"
+name = "actlang-runtime"
 version = "0.1.0"
 dependencies = [
- "gearlang-core",
- "gearlang-parser",
+ "actlang-core",
+ "actlang-parser",
 ]
 
 [[package]]
-name = "gearlang-stdlib"
+name = "actlang-stdlib"
 version = "0.1.0"
 dependencies = [
- "gearlang-runtime",
+ "actlang-runtime",
 ]
 
 [[package]]
