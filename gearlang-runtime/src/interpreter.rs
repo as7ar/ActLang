@@ -174,8 +174,11 @@ impl Interpreter {
                 let Value::Struct { name: struct_name, mut fields } = current else {
                     return Err(RuntimeError::new("Field assignment requires a struct value", expression.span));
                 };
-                if !fields.contains_key(name) {
+                let Some(definition) = self.structs.get(&struct_name).and_then(|definitions| definitions.iter().find(|field| field.name == *name)) else {
                     return Err(RuntimeError::new(format!("Unknown struct field: {name}"), expression.span));
+                };
+                if !Self::matches_type(&definition.ty, &value) {
+                    return Err(RuntimeError::new(format!("Invalid value for field '{}': expected '{}', received '{}'", name, Self::type_name(&definition.ty), value.type_name()), expression.span));
                 }
                 fields.insert(name.clone(), value.clone());
                 self.environment.borrow_mut().assign(root, Value::Struct { name: struct_name, fields })
@@ -449,12 +452,17 @@ impl Interpreter {
                 return Ok(ControlFlow::Return(value));
             }
             StatementKind::Struct { name, fields } => {
-                if self.structs.insert(name.clone(), fields.clone()).is_some() {
+                if self.structs.contains_key(name) {
                     return Err(RuntimeError::new(format!("Struct already declared: {name}"), statement.span));
                 }
+                self.structs.insert(name.clone(), fields.clone());
             }
             StatementKind::Function { name, parameters, return_type, body } => {
-                self.user_functions.insert(vec![name.clone()], UserFunction {
+                let path = vec![name.clone()];
+                if self.user_functions.contains_key(&path) {
+                    return Err(RuntimeError::new(format!("Function already declared: {name}"), statement.span));
+                }
+                self.user_functions.insert(path, UserFunction {
                     parameters: parameters.clone(),
                     return_type: return_type.clone(),
                     body: (**body).clone(),
