@@ -24,6 +24,25 @@ mod tests {
     }
 
     #[test]
+    fn parse_github_define_and_slash_import_without_semicolons() {
+        let program = parse("define https://github.com/usr/mylib mlib\nimport mlib/core").unwrap();
+        assert!(matches!(&program.statements[0].kind,
+            StatementKind::Define { url, alias } if url == "https://github.com/usr/mylib" && alias == "mlib"
+        ));
+        assert!(matches!(&program.statements[1].kind,
+            StatementKind::Import { path, alias: None } if path == &vec!["mlib".to_string(), "core".to_string()]
+        ));
+    }
+
+    #[test]
+    fn parse_relative_module_import() {
+        let program = parse("import ./modules/core;").unwrap();
+        assert!(matches!(&program.statements[0].kind,
+            StatementKind::Import { path, .. } if path == &vec![".".to_string(), "modules".to_string(), "core".to_string()]
+        ));
+    }
+
+    #[test]
     fn parse_variable_declaration() {
         let program = parse("var x: int = 10;").unwrap();
 

@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/complete-interpreter
+      - feat/module-system
   pull_request:
 
 jobs:

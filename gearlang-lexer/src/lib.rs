@@ -31,6 +31,17 @@ mod tests {
     }
 
     #[test]
+    fn tokenize_github_repository_url() {
+        let tokens = Lexer::tokenize("define https://github.com/usr/mylib mlib");
+        let kinds: Vec<_> = tokens.into_iter().map(|token| token.unwrap().kind).collect();
+        assert_eq!(kinds, vec![
+            TokenKind::Define,
+            TokenKind::Url("https://github.com/usr/mylib".into()),
+            TokenKind::Identifier("mlib".into()),
+        ]);
+    }
+
+    #[test]
     fn tokenize_identifiers() {
         let tokens = Lexer::tokenize("x player_name value123");
 

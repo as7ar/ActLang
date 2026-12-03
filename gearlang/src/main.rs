@@ -44,7 +44,7 @@ fn run() -> Result<(), String> {
 
     let parser = Parser::new(&valid_tokens);
 
-    let program = parser.parse_program().map_err(|error| {
+    let _program = parser.parse_program().map_err(|error| {
         format!(
             "{path}:{}: {}",
             location(&source, error.span.start),
@@ -56,7 +56,7 @@ fn run() -> Result<(), String> {
 
     gearlang_stdlib::register(&mut interpreter);
 
-    interpreter.interpret(&program).map_err(|error| {
+    interpreter.interpret_file(&path).map_err(|error| {
         format!(
             "{path}:{}: runtime error: {}",
             location(&source, error.span.start),
