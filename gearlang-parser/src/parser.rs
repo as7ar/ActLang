@@ -275,7 +275,7 @@ impl<'a> Parser<'a> {
             }
 
             if self.check(&TokenKind::Dot) {
-                if 8 < min_precedence {
+                if 12 < min_precedence {
                     break;
                 }
 
@@ -532,7 +532,7 @@ impl<'a> Parser<'a> {
             TokenKind::Slash => (BinaryOperator::Divide, 11),
             TokenKind::Percent => (BinaryOperator::Modulo, 11),
             _ => return None,
-        }))
+        })
     }
 
     fn consume_identifier(&mut self, message: &str) -> Result<String, ParserError> {
