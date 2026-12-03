@@ -365,6 +365,20 @@ impl<'a> Parser<'a> {
         let mut left = self.parse_prefix()?;
 
         loop {
+            if self.check(&TokenKind::LeftBracket) {
+                if 12 < min_precedence {
+                    break;
+                }
+                self.advance();
+                let index = self.parse_expression(0)?;
+                let end = self.consume(&TokenKind::RightBracket, "Expected ']' after index")?.span;
+                left = Expression {
+                    span: Span::new(left.span.start, end.end),
+                    kind: ExpressionKind::Index { object: Box::new(left), index: Box::new(index) },
+                };
+                continue;
+            }
+
             if self.check(&TokenKind::LeftParen) {
                 if 12 < min_precedence {
                     break;
@@ -564,6 +578,20 @@ impl<'a> Parser<'a> {
                     },
                     span,
                 })
+            }
+
+            TokenKind::LeftBracket => {
+                let mut values = Vec::new();
+                if !self.check(&TokenKind::RightBracket) {
+                    loop {
+                        values.push(self.parse_expression(0)?);
+                        if !self.match_token(&TokenKind::Comma) {
+                            break;
+                        }
+                    }
+                }
+                let end = self.consume(&TokenKind::RightBracket, "Expected ']' after array elements")?.span;
+                Ok(Expression { kind: ExpressionKind::Array(values), span: Span::new(token.span.start, end.end) })
             }
 
             TokenKind::LeftParen => {
