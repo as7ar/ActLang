@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use gearlang_core::Span;
 use gearlang_parser::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    UnaryOperator, TypeName, FunctionParameter,
+    UnaryOperator, TypeName, FunctionParameter, StructField,
 };
 
 use crate::{Environment, EnvironmentError, EnvironmentRef, Value};
@@ -50,6 +50,7 @@ pub struct Interpreter {
     modules: HashSet<Vec<String>>,
     imports: HashMap<String, Vec<String>>,
     user_functions: HashMap<Vec<String>, UserFunction>,
+    structs: HashMap<String, Vec<StructField>>,
 }
 
 impl Interpreter {
@@ -60,6 +61,7 @@ impl Interpreter {
             modules: HashSet::new(),
             imports: HashMap::new(),
             user_functions: HashMap::new(),
+            structs: HashMap::new(),
         }
     }
 
@@ -168,6 +170,14 @@ impl Interpreter {
                 Ok(value)
             }
 
+            ExpressionKind::Member { object, name } => {
+                let object = self.evaluate(object)?;
+                match object {
+                    Value::Struct { fields, .. } => fields.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("Unknown struct field: {name}"), expression.span)),
+                    _ => Err(RuntimeError::new("Member access requires a struct value", expression.span)),
+                }
+            }
+
             ExpressionKind::Call { callee, arguments } => {
                 let mut resolved_path = callee.clone();
 
@@ -189,6 +199,22 @@ impl Interpreter {
                         error.span = expression.span;
                         error
                     });
+                }
+
+                if resolved_path.len() == 1 {
+                    if let Some(fields) = self.structs.get(&resolved_path[0]).cloned() {
+                        if fields.len() != values.len() {
+                            return Err(RuntimeError::new(format!("Expected {} fields but received {}", fields.len(), values.len()), expression.span));
+                        }
+                        let mut values_by_name = HashMap::new();
+                        for (field, value) in fields.iter().zip(values) {
+                            if !Self::matches_type(&field.ty, &value) {
+                                return Err(RuntimeError::new(format!("Invalid value for field '{}': expected '{}', received '{}'", field.name, Self::type_name(&field.ty), value.type_name()), expression.span));
+                            }
+                            values_by_name.insert(field.name.clone(), value);
+                        }
+                        return Ok(Value::Struct { name: resolved_path[0].clone(), fields: values_by_name });
+                    }
                 }
 
                 let function = self.user_functions.get(&resolved_path).cloned().ok_or_else(|| {
@@ -401,6 +427,11 @@ impl Interpreter {
                     None => Value::Null,
                 };
                 return Ok(ControlFlow::Return(value));
+            }
+            StatementKind::Struct { name, fields } => {
+                if self.structs.insert(name.clone(), fields.clone()).is_some() {
+                    return Err(RuntimeError::new(format!("Struct already declared: {name}"), statement.span));
+                }
             }
             StatementKind::Function { name, parameters, return_type, body } => {
                 self.user_functions.insert(vec![name.clone()], UserFunction {
