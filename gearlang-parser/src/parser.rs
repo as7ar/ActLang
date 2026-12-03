@@ -3,7 +3,7 @@ use gearlang_lexer::{Token, TokenKind};
 
 use crate::ast::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    TypeName, UnaryOperator, FunctionParameter,
+    TypeName, UnaryOperator, FunctionParameter, StructField,
 };
 use crate::MatchArm;
 
@@ -75,6 +75,10 @@ impl<'a> Parser<'a> {
             return self.parse_function_statement();
         }
 
+        if self.match_token(&TokenKind::Struct) {
+            return self.parse_struct_statement();
+        }
+
         if self.match_token(&TokenKind::Return) {
             let start = self.previous_span();
             let value = if self.check(&TokenKind::Semicolon) { None } else { Some(self.parse_expression(0)?) };
@@ -99,6 +103,25 @@ impl<'a> Parser<'a> {
         }
 
         self.parse_expression_statement()
+    }
+
+    fn parse_struct_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+        let name = self.consume_identifier("Expected struct name")?;
+        self.consume(&TokenKind::LeftBrace, "Expected '{' after struct name")?;
+        let mut fields = Vec::new();
+        while !self.check(&TokenKind::RightBrace) {
+            if self.is_at_end() {
+                return Err(self.error("Expected '}' after struct fields"));
+            }
+            let field_name = self.consume_identifier("Expected field name")?;
+            self.consume(&TokenKind::Colon, "Expected ':' after field name")?;
+            let ty = self.parse_type()?;
+            fields.push(StructField { name: field_name, ty });
+            self.consume(&TokenKind::Semicolon, "Expected ';' after struct field")?;
+        }
+        let end = self.consume(&TokenKind::RightBrace, "Expected '}' after struct fields")?.span;
+        Ok(Statement { kind: StatementKind::Struct { name, fields }, span: Span::new(start.start, end.end) })
     }
 
     fn parse_function_statement(&mut self) -> Result<Statement, ParserError> {
@@ -356,7 +379,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
 
-                left = self.parse_member_call(left)?;
+                left = self.parse_member_expression(left)?;
                 continue;
             }
 
@@ -599,6 +622,55 @@ impl<'a> Parser<'a> {
             },
             span: Span::new(callee.span.start, end.end),
         })
+    }
+
+    fn parse_member_expression(&mut self, expression: Expression) -> Result<Expression, ParserError> {
+        let start = expression.span;
+        let mut path = match &expression.kind {
+            ExpressionKind::Identifier(name) => Some(vec![name.clone()]),
+            _ => None,
+        };
+        let mut object = expression;
+
+        while self.match_token(&TokenKind::Dot) {
+            let name = self.consume_identifier("Expected member name after '.'")?;
+            if let Some(path) = &mut path {
+                path.push(name.clone());
+            } else {
+                object = Expression {
+                    span: Span::new(object.span.start, self.previous_span().end),
+                    kind: ExpressionKind::Member { object: Box::new(object), name: name.clone() },
+                };
+            }
+        }
+
+        if self.check(&TokenKind::LeftParen) {
+            let Some(callee) = path else {
+                return Err(ParserError { message: "Only module functions and constructors can be called".into(), span: object.span });
+            };
+            self.advance();
+            let mut arguments = Vec::new();
+            if !self.check(&TokenKind::RightParen) {
+                loop {
+                    arguments.push(self.parse_expression(0)?);
+                    if !self.match_token(&TokenKind::Comma) {
+                        break;
+                    }
+                }
+            }
+            let end = self.consume(&TokenKind::RightParen, "Expected ')' after arguments")?.span;
+            return Ok(Expression { kind: ExpressionKind::Call { callee, arguments }, span: Span::new(start.start, end.end) });
+        }
+
+        if let Some(path) = path {
+            let mut object = Expression { kind: ExpressionKind::Identifier(path[0].clone()), span: start };
+            for name in path.into_iter().skip(1) {
+                object = Expression { span: Span::new(object.span.start, self.previous_span().end), kind: ExpressionKind::Member { object: Box::new(object), name } };
+            }
+            return Ok(object);
+        }
+
+        Ok(object)
     }
 
     fn parse_member_call(&mut self, mut expression: Expression) -> Result<Expression, ParserError> {
