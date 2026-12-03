@@ -469,6 +469,10 @@ impl<'a> Parser<'a> {
                         kind: ExpressionKind::MemberAssignment { object, name, value: Box::new(value) },
                         span,
                     },
+                    ExpressionKind::Index { object, index } => Expression {
+                        kind: ExpressionKind::IndexAssignment { object, index, value: Box::new(value) },
+                        span,
+                    },
                     _ => return Err(ParserError { message: "Invalid assignment target".into(), span: left.span }),
                 };
 
