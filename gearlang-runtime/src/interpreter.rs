@@ -170,6 +170,26 @@ impl Interpreter {
                 Ok(value)
             }
 
+            ExpressionKind::Array(values) => {
+                let mut evaluated = Vec::with_capacity(values.len());
+                for value in values { evaluated.push(self.evaluate(value)?); }
+                Ok(Value::Array(evaluated))
+            }
+
+            ExpressionKind::Index { object, index } => {
+                let object = self.evaluate(object)?;
+                let index = self.evaluate(index)?;
+                let Value::Integer(index) = index else {
+                    return Err(RuntimeError::new("Array index must be an integer", expression.span));
+                };
+                let index = usize::try_from(index).map_err(|_| RuntimeError::new("Array index cannot be negative", expression.span))?;
+                match object {
+                    Value::Array(values) => values.get(index).cloned().ok_or_else(|| RuntimeError::new("Array index out of bounds", expression.span)),
+                    Value::String(value) => value.chars().nth(index).map(Value::Character).ok_or_else(|| RuntimeError::new("String index out of bounds", expression.span)),
+                    _ => Err(RuntimeError::new("Indexing requires an array or string", expression.span)),
+                }
+            }
+
             ExpressionKind::Member { object, name } => {
                 let object = self.evaluate(object)?;
                 match object {
@@ -398,13 +418,15 @@ impl Interpreter {
 
             StatementKind::For { name, iterable, body } => {
                 let value = self.evaluate(iterable)?;
-                let Value::String(value) = value else {
-                    return Err(RuntimeError::new("for-in currently requires a string iterable", statement.span));
+                let values = match value {
+                    Value::String(value) => value.chars().map(Value::Character).collect(),
+                    Value::Array(values) => values,
+                    _ => return Err(RuntimeError::new("for-in requires an array or string iterable", statement.span)),
                 };
-                for character in value.chars() {
+                for value in values {
                     let previous = self.environment.clone();
                     self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
-                    let result = self.environment.borrow_mut().define(name.clone(), Value::Character(character), false);
+                    let result = self.environment.borrow_mut().define(name.clone(), value, false);
                     if let Err(error) = result {
                         self.environment = previous;
                         return Err(RuntimeError::from_environment(error, statement.span));
