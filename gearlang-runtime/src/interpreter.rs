@@ -3,18 +3,26 @@ use std::collections::HashSet;
 use gearlang_core::Span;
 use gearlang_parser::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    UnaryOperator, TypeName,
+    UnaryOperator, TypeName, FunctionParameter,
 };
 
 use crate::{Environment, EnvironmentError, EnvironmentRef, Value};
 
 pub type NativeFunction = Rc<dyn Fn(&[Value]) -> Result<Value, RuntimeError>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 enum ControlFlow {
     Normal,
     Break,
     Continue,
+    Return(Value),
+}
+
+#[derive(Clone)]
+struct UserFunction {
+    parameters: Vec<FunctionParameter>,
+    return_type: Option<TypeName>,
+    body: Statement,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +49,7 @@ pub struct Interpreter {
     functions: HashMap<Vec<String>, NativeFunction>,
     modules: HashSet<Vec<String>>,
     imports: HashMap<String, Vec<String>>,
+    user_functions: HashMap<Vec<String>, UserFunction>,
 }
 
 impl Interpreter {
@@ -50,6 +59,7 @@ impl Interpreter {
             functions: HashMap::new(),
             modules: HashSet::new(),
             imports: HashMap::new(),
+            user_functions: HashMap::new(),
         }
     }
 
@@ -76,6 +86,7 @@ impl Interpreter {
                 ControlFlow::Normal => {}
                 ControlFlow::Break => return Err(RuntimeError::new("break used outside a loop", statement.span)),
                 ControlFlow::Continue => return Err(RuntimeError::new("continue used outside a loop", statement.span)),
+                ControlFlow::Return(_) => return Err(RuntimeError::new("return used outside a function", statement.span)),
             }
         }
 
@@ -168,23 +179,66 @@ impl Interpreter {
                         .collect();
                 }
 
-                let function = self.functions.get(&resolved_path).cloned().ok_or_else(|| {
-                    RuntimeError::new(
-                        format!("Unknown function: {}", resolved_path.join(".")),
-                        expression.span,
-                    )
-                })?;
-
                 let mut values = Vec::with_capacity(arguments.len());
-
                 for argument in arguments {
                     values.push(self.evaluate(argument)?);
                 }
 
-                function(&values).map_err(|mut error| {
-                    error.span = expression.span;
-                    error
-                })
+                if let Some(function) = self.functions.get(&resolved_path).cloned() {
+                    return function(&values).map_err(|mut error| {
+                        error.span = expression.span;
+                        error
+                    });
+                }
+
+                let function = self.user_functions.get(&resolved_path).cloned().ok_or_else(|| {
+                    RuntimeError::new(format!("Unknown function: {}", resolved_path.join(".")), expression.span)
+                })?;
+
+                if values.len() != function.parameters.len() {
+                    return Err(RuntimeError::new(
+                        format!("Expected {} arguments but received {}", function.parameters.len(), values.len()),
+                        expression.span,
+                    ));
+                }
+
+                let previous = self.environment.clone();
+                self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
+                let result = (|| {
+                    for (parameter, value) in function.parameters.iter().zip(values) {
+                        if let Some(ty) = &parameter.ty {
+                            if !Self::matches_type(ty, &value) {
+                                return Err(RuntimeError::new(
+                                    format!("Invalid argument type for '{}': expected '{}', received '{}'", parameter.name, Self::type_name(ty), value.type_name()),
+                                    expression.span,
+                                ));
+                            }
+                        }
+                        self.environment.borrow_mut().define(parameter.name.clone(), value, false)
+                            .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
+                    }
+
+                    let value = match self.execute_statement(&function.body)? {
+                        ControlFlow::Normal => Value::Null,
+                        ControlFlow::Return(value) => value,
+                        ControlFlow::Break | ControlFlow::Continue => {
+                            return Err(RuntimeError::new("Loop control escaped function body", expression.span));
+                        }
+                    };
+
+                    if let Some(ty) = &function.return_type {
+                        if !Self::matches_type(ty, &value) {
+                            return Err(RuntimeError::new(
+                                format!("Invalid return type: expected '{}', received '{}'", Self::type_name(ty), value.type_name()),
+                                expression.span,
+                            ));
+                        }
+                    }
+
+                    Ok(value)
+                })();
+                self.environment = previous;
+                result
             }
         }
     }
@@ -311,6 +365,7 @@ impl Interpreter {
                     match self.execute_statement(body)? {
                         ControlFlow::Normal | ControlFlow::Continue => {}
                         ControlFlow::Break => break,
+                        flow @ ControlFlow::Return(_) => return Ok(flow),
                     }
                 }
             }
@@ -333,12 +388,27 @@ impl Interpreter {
                     match flow? {
                         ControlFlow::Normal | ControlFlow::Continue => {}
                         ControlFlow::Break => break,
+                        flow @ ControlFlow::Return(_) => return Ok(flow),
                     }
                 }
             }
 
             StatementKind::Break => return Ok(ControlFlow::Break),
             StatementKind::Continue => return Ok(ControlFlow::Continue),
+            StatementKind::Return(value) => {
+                let value = match value {
+                    Some(expression) => self.evaluate(expression)?,
+                    None => Value::Null,
+                };
+                return Ok(ControlFlow::Return(value));
+            }
+            StatementKind::Function { name, parameters, return_type, body } => {
+                self.user_functions.insert(vec![name.clone()], UserFunction {
+                    parameters: parameters.clone(),
+                    return_type: return_type.clone(),
+                    body: (**body).clone(),
+                });
+            }
 
             StatementKind::Block(statements) => {
                 return self.execute_block(statements);
@@ -346,6 +416,14 @@ impl Interpreter {
         }
 
         Ok(ControlFlow::Normal)
+    }
+
+    fn matches_type(ty: &TypeName, value: &Value) -> bool {
+        matches!((ty, value), (_, Value::Null) | (TypeName::Int, Value::Integer(_)) | (TypeName::Float, Value::Float(_)) | (TypeName::Bool, Value::Boolean(_)) | (TypeName::String, Value::String(_)) | (TypeName::Char, Value::Character(_)))
+    }
+
+    fn type_name(ty: &TypeName) -> &'static str {
+        match ty { TypeName::Int => "int", TypeName::Float => "float", TypeName::Bool => "bool", TypeName::String => "string", TypeName::Char => "char" }
     }
 
     fn values_equal(&self, left: &Value, right: &Value) -> bool {
