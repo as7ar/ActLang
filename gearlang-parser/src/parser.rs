@@ -67,6 +67,10 @@ impl<'a> Parser<'a> {
             return self.parse_while_statement();
         }
 
+        if self.match_token(&TokenKind::For) {
+            return self.parse_for_statement();
+        }
+
         if self.match_token(&TokenKind::Break) {
             let start = self.previous_span();
             let end = self.consume(&TokenKind::Semicolon, "Expected ';' after break")?.span;
@@ -84,6 +88,18 @@ impl<'a> Parser<'a> {
         }
 
         self.parse_expression_statement()
+    }
+
+    fn parse_for_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+        let name = self.consume_identifier("Expected loop variable after 'for'")?;
+        self.consume(&TokenKind::In, "Expected 'in' after loop variable")?;
+        let iterable = self.parse_expression(0)?;
+        let body = Box::new(self.parse_required_block()?);
+        Ok(Statement {
+            span: Span::new(start.start, body.span.end),
+            kind: StatementKind::For { name, iterable, body },
+        })
     }
 
     fn parse_while_statement(&mut self) -> Result<Statement, ParserError> {
