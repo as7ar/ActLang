@@ -10,6 +10,13 @@ use crate::{Environment, EnvironmentError, EnvironmentRef, Value};
 
 pub type NativeFunction = Rc<dyn Fn(&[Value]) -> Result<Value, RuntimeError>>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ControlFlow {
+    Normal,
+    Break,
+    Continue,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuntimeError {
     pub message: String,
@@ -65,7 +72,11 @@ impl Interpreter {
 
     pub fn interpret(&mut self, program: &Program) -> Result<(), RuntimeError> {
         for statement in &program.statements {
-            self.execute_statement(statement)?;
+            match self.execute_statement(statement)? {
+                ControlFlow::Normal => {}
+                ControlFlow::Break => return Err(RuntimeError::new("break used outside a loop", statement.span)),
+                ControlFlow::Continue => return Err(RuntimeError::new("continue used outside a loop", statement.span)),
+            }
         }
 
         Ok(())
@@ -182,7 +193,7 @@ impl Interpreter {
         self.modules.insert(path);
     }
 
-    fn execute_statement(&mut self, statement: &Statement) -> Result<(), RuntimeError> {
+    fn execute_statement(&mut self, statement: &Statement) -> Result<ControlFlow, RuntimeError> {
         match &statement.kind {
             StatementKind::Import { path, alias } => {
                 if !self.modules.contains(path) {
@@ -265,10 +276,15 @@ impl Interpreter {
                 then_branch,
                 else_branch,
             } => {
-                if self.evaluate(condition)?.is_truthy() {
-                    self.execute_statement(then_branch)?;
+                let flow = if self.evaluate(condition)?.is_truthy() {
+                    self.execute_statement(then_branch)?
                 } else if let Some(else_branch) = else_branch {
-                    self.execute_statement(else_branch)?;
+                    self.execute_statement(else_branch)?
+                } else {
+                    ControlFlow::Normal
+                };
+                if flow != ControlFlow::Normal {
+                    return Ok(flow);
                 }
             }
 
@@ -290,29 +306,44 @@ impl Interpreter {
                 }
             }
 
+            StatementKind::While { condition, body } => {
+                while self.evaluate(condition)?.is_truthy() {
+                    match self.execute_statement(body)? {
+                        ControlFlow::Normal | ControlFlow::Continue => {}
+                        ControlFlow::Break => break,
+                    }
+                }
+            }
+
+            StatementKind::Break => return Ok(ControlFlow::Break),
+            StatementKind::Continue => return Ok(ControlFlow::Continue),
+
             StatementKind::Block(statements) => {
-                self.execute_block(statements)?;
+                return self.execute_block(statements);
             }
         }
 
-        Ok(())
+        Ok(ControlFlow::Normal)
     }
 
     fn values_equal(&self, left: &Value, right: &Value) -> bool {
         left == right
     }
 
-    fn execute_block(&mut self, statements: &[Statement]) -> Result<(), RuntimeError> {
+    fn execute_block(&mut self, statements: &[Statement]) -> Result<ControlFlow, RuntimeError> {
         let previous = self.environment.clone();
 
         self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
 
         let result = (|| {
             for statement in statements {
-                self.execute_statement(statement)?;
+                let flow = self.execute_statement(statement)?;
+                if flow != ControlFlow::Normal {
+                    return Ok(flow);
+                }
             }
 
-            Ok(())
+            Ok(ControlFlow::Normal)
         })();
 
         self.environment = previous;
