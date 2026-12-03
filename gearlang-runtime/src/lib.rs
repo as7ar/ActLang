@@ -443,6 +443,68 @@ mod tests {
     }
 
     #[test]
+    fn interpreter_assigns_struct_fields_and_checks_custom_types() {
+        let mut interpreter = Interpreter::new();
+        let point = Statement {
+            kind: StatementKind::Struct {
+                name: "Point".into(),
+                fields: vec![gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+            },
+            span: span(),
+        };
+        let constructor = Expression {
+            kind: ExpressionKind::Call { callee: vec!["Point".into()], arguments: vec![integer(1)] },
+            span: span(),
+        };
+        let variable = Statement {
+            kind: StatementKind::VariableDeclaration {
+                name: "point".into(),
+                ty: Some(TypeName::Custom("Point".into())),
+                initializer: Some(constructor),
+                is_const: false,
+            },
+            span: span(),
+        };
+        let assignment = Expression {
+            kind: ExpressionKind::MemberAssignment {
+                object: Box::new(identifier("point")),
+                name: "x".into(),
+                value: Box::new(integer(9)),
+            },
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![point, variable, expression_statement(assignment)])).unwrap();
+        let member = Expression {
+            kind: ExpressionKind::Member { object: Box::new(identifier("point")), name: "x".into() },
+            span: span(),
+        };
+        assert_eq!(interpreter.evaluate(&member), Ok(Value::Integer(9)));
+    }
+
+    #[test]
+    fn interpreter_iterates_over_arrays() {
+        let mut interpreter = Interpreter::new();
+        let iterable = Expression { kind: ExpressionKind::Array(vec![integer(1), integer(2), integer(3)]), span: span() };
+        let increment = Expression {
+            kind: ExpressionKind::Assignment {
+                name: "sum".into(),
+                value: Box::new(binary(identifier("sum"), BinaryOperator::Add, identifier("item"))),
+            },
+            span: span(),
+        };
+        let loop_statement = Statement {
+            kind: StatementKind::For {
+                name: "item".into(),
+                iterable,
+                body: Box::new(Statement { kind: StatementKind::Block(vec![expression_statement(increment)]), span: span() }),
+            },
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![declaration("sum", Some(integer(0)), false), loop_statement])).unwrap();
+        assert_eq!(interpreter.environment().borrow().get("sum"), Ok(Value::Integer(6)));
+    }
+
+    #[test]
     fn interpreter_rejects_division_by_zero() {
         let mut interpreter = Interpreter::new();
 
