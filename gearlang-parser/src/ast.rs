@@ -34,6 +34,12 @@ pub enum StatementKind {
         value: Expression,
         arms: Vec<MatchArm>,
     },
+    While {
+        condition: Expression,
+        body: Box<Statement>,
+    },
+    Break,
+    Continue,
 }
 
 #[derive(Debug, Clone, PartialEq)]
