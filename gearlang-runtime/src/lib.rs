@@ -584,6 +584,30 @@ mod tests {
     }
 
     #[test]
+    fn interpreter_rejects_wrong_type_after_declaration() {
+        let mut interpreter = Interpreter::new();
+        let declaration = Statement {
+            kind: StatementKind::VariableDeclaration {
+                name: "count".into(),
+                ty: Some(TypeName::Int),
+                initializer: Some(integer(1)),
+                is_const: false,
+            },
+            span: span(),
+        };
+        let assignment = Expression {
+            kind: ExpressionKind::Assignment {
+                name: "count".into(),
+                value: Box::new(literal(Literal::String("wrong".into()))),
+            },
+            span: span(),
+        };
+        assert!(interpreter
+            .interpret(&program(vec![declaration, expression_statement(assignment)]))
+            .is_err());
+    }
+
+    #[test]
     fn interpreter_rejects_division_by_zero() {
         let mut interpreter = Interpreter::new();
 
