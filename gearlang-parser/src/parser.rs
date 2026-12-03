@@ -3,7 +3,7 @@ use gearlang_lexer::{Token, TokenKind};
 
 use crate::ast::{
     BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    TypeName, UnaryOperator,
+    TypeName, UnaryOperator, FunctionParameter,
 };
 use crate::MatchArm;
 
@@ -71,6 +71,17 @@ impl<'a> Parser<'a> {
             return self.parse_for_statement();
         }
 
+        if self.match_token(&TokenKind::Fn) {
+            return self.parse_function_statement();
+        }
+
+        if self.match_token(&TokenKind::Return) {
+            let start = self.previous_span();
+            let value = if self.check(&TokenKind::Semicolon) { None } else { Some(self.parse_expression(0)?) };
+            let end = self.consume(&TokenKind::Semicolon, "Expected ';' after return")?.span;
+            return Ok(Statement { kind: StatementKind::Return(value), span: Span::new(start.start, end.end) });
+        }
+
         if self.match_token(&TokenKind::Break) {
             let start = self.previous_span();
             let end = self.consume(&TokenKind::Semicolon, "Expected ';' after break")?.span;
@@ -88,6 +99,30 @@ impl<'a> Parser<'a> {
         }
 
         self.parse_expression_statement()
+    }
+
+    fn parse_function_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+        let name = self.consume_identifier("Expected function name")?;
+        self.consume(&TokenKind::LeftParen, "Expected '(' after function name")?;
+        let mut parameters = Vec::new();
+        if !self.check(&TokenKind::RightParen) {
+            loop {
+                let parameter_name = self.consume_identifier("Expected parameter name")?;
+                let ty = if self.match_token(&TokenKind::Colon) { Some(self.parse_type()?) } else { None };
+                parameters.push(FunctionParameter { name: parameter_name, ty });
+                if !self.match_token(&TokenKind::Comma) {
+                    break;
+                }
+            }
+        }
+        self.consume(&TokenKind::RightParen, "Expected ')' after parameters")?;
+        let return_type = if self.match_token(&TokenKind::Colon) { Some(self.parse_type()?) } else { None };
+        let body = Box::new(self.parse_required_block()?);
+        Ok(Statement {
+            span: Span::new(start.start, body.span.end),
+            kind: StatementKind::Function { name, parameters, return_type, body },
+        })
     }
 
     fn parse_for_statement(&mut self) -> Result<Statement, ParserError> {
