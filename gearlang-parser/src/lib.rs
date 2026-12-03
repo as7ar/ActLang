@@ -1,0 +1,199 @@
+mod ast;
+mod parser;
+
+pub use ast::*;
+pub use parser::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gearlang_lexer::Lexer;
+
+    fn parse(source: &str) -> Result<Program, ParserError> {
+        let tokens = Lexer::tokenize(source)
+            .into_iter()
+            .map(|token| {
+                token.map_err(|span| ParserError {
+                    message: "Lexer error".into(),
+                    span,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Parser::parse(&tokens)
+    }
+
+    #[test]
+    fn parse_variable_declaration() {
+        let program = parse("var x: int = 10;").unwrap();
+
+        assert_eq!(program.statements.len(), 1);
+
+        assert!(matches!(
+            &program.statements[0].kind,
+            StatementKind::VariableDeclaration {
+                name,
+                ty: Some(TypeName::Int),
+                initializer: Some(_),
+                is_const: false,
+            } if name == "x"
+        ));
+    }
+
+    #[test]
+    fn parse_const_declaration() {
+        let program = parse("const var x: int = 10;").unwrap();
+
+        assert!(matches!(
+            &program.statements[0].kind,
+            StatementKind::VariableDeclaration { is_const: true, .. }
+        ));
+    }
+
+    #[test]
+    fn parse_binary_expression() {
+        let program = parse("var x = 10 + 20;").unwrap();
+
+        let StatementKind::VariableDeclaration {
+            initializer: Some(expression),
+            ..
+        } = &program.statements[0].kind
+        else {
+            panic!("Expected variable declaration");
+        };
+
+        assert!(matches!(
+            expression.kind,
+            ExpressionKind::Binary {
+                operator: BinaryOperator::Add,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parse_operator_precedence() {
+        let program = parse("var x = 10 + 20 * 30;").unwrap();
+
+        let StatementKind::VariableDeclaration {
+            initializer: Some(expression),
+            ..
+        } = &program.statements[0].kind
+        else {
+            panic!("Expected variable declaration");
+        };
+
+        let ExpressionKind::Binary {
+            operator: BinaryOperator::Add,
+            right,
+            ..
+        } = &expression.kind
+        else {
+            panic!("Expected addition as root expression");
+        };
+
+        assert!(matches!(
+            right.kind,
+            ExpressionKind::Binary {
+                operator: BinaryOperator::Multiply,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parse_function_call() {
+        let program = parse("stdlib.println(\"hello\");").unwrap();
+
+        let StatementKind::Expression(expression) = &program.statements[0].kind else {
+            panic!("Expected expression statement");
+        };
+
+        assert!(matches!(
+            &expression.kind,
+            ExpressionKind::Call { callee, arguments }
+                if callee == &["stdlib", "println"] && arguments.len() == 1
+        ));
+    }
+
+    #[test]
+    fn parse_if_else() {
+        let program = parse(
+            "if (x + y) > 20 {
+                stdlib.println(\"bigger\");
+            } else {
+                stdlib.println(\"smaller\");
+            }",
+        )
+        .unwrap();
+
+        assert!(matches!(
+            program.statements[0].kind,
+            StatementKind::If {
+                else_branch: Some(_),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parse_nested_blocks() {
+        let program = parse(
+            "if true {
+                if false {
+                    var x = 10;
+                }
+            }",
+        )
+        .unwrap();
+
+        assert_eq!(program.statements.len(), 1);
+    }
+
+    #[test]
+    fn parse_assignment() {
+        let program = parse("var x = 10; x = 20;").unwrap();
+
+        let StatementKind::Expression(expression) = &program.statements[1].kind else {
+            panic!("Expected expression statement");
+        };
+
+        assert!(matches!(expression.kind, ExpressionKind::Assignment { .. }));
+    }
+
+    #[test]
+    fn parse_unary_expression() {
+        let program = parse("var x = -10;").unwrap();
+
+        let StatementKind::VariableDeclaration {
+            initializer: Some(expression),
+            ..
+        } = &program.statements[0].kind
+        else {
+            panic!("Expected variable declaration");
+        };
+
+        assert!(matches!(
+            expression.kind,
+            ExpressionKind::Unary {
+                operator: UnaryOperator::Negate,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parse_invalid_declaration() {
+        assert!(parse("var = 10;").is_err());
+    }
+
+    #[test]
+    fn parse_missing_semicolon() {
+        assert!(parse("var x = 10").is_err());
+    }
+
+    #[test]
+    fn parse_missing_block_closing_brace() {
+        assert!(parse("if true { var x = 10;").is_err());
+    }
+}

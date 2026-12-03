@@ -1,0 +1,329 @@
+mod environment;
+mod interpreter;
+mod value;
+
+pub use environment::*;
+pub use interpreter::*;
+pub use value::*;
+
+#[cfg(test)]
+mod tests {
+    use gearlang_core::Span;
+    use gearlang_parser::{
+        BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
+    };
+
+    use crate::{Environment, EnvironmentError, Interpreter, Value};
+
+    fn span() -> Span {
+        Span::new(0, 0)
+    }
+
+    fn literal(value: Literal) -> Expression {
+        Expression {
+            kind: ExpressionKind::Literal(value),
+            span: span(),
+        }
+    }
+
+    fn integer(value: i64) -> Expression {
+        literal(Literal::Integer(value))
+    }
+
+    fn identifier(name: &str) -> Expression {
+        Expression {
+            kind: ExpressionKind::Identifier(name.into()),
+            span: span(),
+        }
+    }
+
+    fn binary(left: Expression, operator: BinaryOperator, right: Expression) -> Expression {
+        Expression {
+            kind: ExpressionKind::Binary {
+                left: Box::new(left),
+                operator,
+                right: Box::new(right),
+            },
+            span: span(),
+        }
+    }
+
+    fn declaration(name: &str, initializer: Option<Expression>, is_const: bool) -> Statement {
+        Statement {
+            kind: StatementKind::VariableDeclaration {
+                name: name.into(),
+                ty: None,
+                initializer,
+                is_const,
+            },
+            span: span(),
+        }
+    }
+
+    fn expression_statement(expression: Expression) -> Statement {
+        Statement {
+            kind: StatementKind::Expression(expression),
+            span: span(),
+        }
+    }
+
+    fn program(statements: Vec<Statement>) -> Program {
+        Program { statements }
+    }
+
+    #[test]
+    fn environment_define_and_get() {
+        let mut environment = Environment::new();
+
+        environment.define("x", Value::Integer(10), false).unwrap();
+
+        assert_eq!(environment.get("x"), Ok(Value::Integer(10)));
+    }
+
+    #[test]
+    fn environment_assign() {
+        let mut environment = Environment::new();
+
+        environment.define("x", Value::Integer(10), false).unwrap();
+
+        environment.assign("x", Value::Integer(20)).unwrap();
+
+        assert_eq!(environment.get("x"), Ok(Value::Integer(20)));
+    }
+
+    #[test]
+    fn environment_rejects_constant_assignment() {
+        let mut environment = Environment::new();
+
+        environment.define("x", Value::Integer(10), true).unwrap();
+
+        assert_eq!(
+            environment.assign("x", Value::Integer(20)),
+            Err(EnvironmentError::ConstantAssignment("x".into()))
+        );
+    }
+
+    #[test]
+    fn environment_rejects_duplicate_declaration() {
+        let mut environment = Environment::new();
+
+        environment.define("x", Value::Integer(10), false).unwrap();
+
+        assert_eq!(
+            environment.define("x", Value::Integer(20), false),
+            Err(EnvironmentError::AlreadyDeclared("x".into()))
+        );
+    }
+
+    #[test]
+    fn environment_rejects_undefined_variable() {
+        let environment = Environment::new();
+
+        assert_eq!(
+            environment.get("x"),
+            Err(EnvironmentError::UndefinedVariable("x".into()))
+        );
+    }
+
+    #[test]
+    fn interpreter_evaluates_arithmetic() {
+        let mut interpreter = Interpreter::new();
+
+        let expression = binary(integer(10), BinaryOperator::Add, integer(20));
+
+        assert_eq!(interpreter.evaluate(&expression), Ok(Value::Integer(30)));
+    }
+
+    #[test]
+    fn interpreter_evaluates_mixed_numeric_operations() {
+        let mut interpreter = Interpreter::new();
+
+        let expression = binary(
+            integer(10),
+            BinaryOperator::Add,
+            literal(Literal::Float(2.5)),
+        );
+
+        assert_eq!(interpreter.evaluate(&expression), Ok(Value::Float(12.5)));
+    }
+
+    #[test]
+    fn interpreter_declares_variables() {
+        let mut interpreter = Interpreter::new();
+
+        let program = program(vec![declaration("x", Some(integer(10)), false)]);
+
+        interpreter.interpret(&program).unwrap();
+
+        assert_eq!(
+            interpreter.environment().borrow().get("x"),
+            Ok(Value::Integer(10))
+        );
+    }
+
+    #[test]
+    fn interpreter_assigns_variables() {
+        let mut interpreter = Interpreter::new();
+
+        let assignment = Expression {
+            kind: ExpressionKind::Assignment {
+                name: "x".into(),
+                value: Box::new(integer(20)),
+            },
+            span: span(),
+        };
+
+        let program = program(vec![
+            declaration("x", Some(integer(10)), false),
+            expression_statement(assignment),
+        ]);
+
+        interpreter.interpret(&program).unwrap();
+
+        assert_eq!(
+            interpreter.environment().borrow().get("x"),
+            Ok(Value::Integer(20))
+        );
+    }
+
+    #[test]
+    fn interpreter_rejects_constant_assignment() {
+        let mut interpreter = Interpreter::new();
+
+        let assignment = Expression {
+            kind: ExpressionKind::Assignment {
+                name: "x".into(),
+                value: Box::new(integer(20)),
+            },
+            span: span(),
+        };
+
+        let program = program(vec![
+            declaration("x", Some(integer(10)), true),
+            expression_statement(assignment),
+        ]);
+
+        assert!(interpreter.interpret(&program).is_err());
+    }
+
+    #[test]
+    fn interpreter_evaluates_if_statement() {
+        let mut interpreter = Interpreter::new();
+
+        let then_branch = Box::new(Statement {
+            kind: StatementKind::Block(vec![declaration("result", Some(integer(100)), false)]),
+            span: span(),
+        });
+
+        let statement = Statement {
+            kind: StatementKind::If {
+                condition: literal(Literal::Boolean(true)),
+                then_branch,
+                else_branch: None,
+            },
+            span: span(),
+        };
+
+        interpreter.interpret(&program(vec![statement])).unwrap();
+
+        assert_eq!(
+            interpreter.environment().borrow().get("result"),
+            Err(EnvironmentError::UndefinedVariable("result".into()))
+        );
+    }
+
+    #[test]
+    fn interpreter_creates_block_scope() {
+        let mut interpreter = Interpreter::new();
+
+        let block = Statement {
+            kind: StatementKind::Block(vec![declaration("local", Some(integer(10)), false)]),
+            span: span(),
+        };
+
+        interpreter.interpret(&program(vec![block])).unwrap();
+
+        assert_eq!(
+            interpreter.environment().borrow().get("local"),
+            Err(EnvironmentError::UndefinedVariable("local".into()))
+        );
+    }
+
+    #[test]
+    fn interpreter_registers_native_function() {
+        let mut interpreter = Interpreter::new();
+
+        interpreter.register_function(vec!["test".into(), "add".into()], |arguments| {
+            let (Some(Value::Integer(a)), Some(Value::Integer(b))) =
+                (arguments.first(), arguments.get(1))
+            else {
+                return Err(crate::RuntimeError::new(
+                    "Expected two integer arguments",
+                    span(),
+                ));
+            };
+
+            Ok(Value::Integer(a + b))
+        });
+
+        let expression = Expression {
+            kind: ExpressionKind::Call {
+                callee: vec!["test".into(), "add".into()],
+                arguments: vec![integer(10), integer(20)],
+            },
+            span: span(),
+        };
+
+        assert_eq!(interpreter.evaluate(&expression), Ok(Value::Integer(30)));
+    }
+
+    #[test]
+    fn interpreter_rejects_unknown_function() {
+        let mut interpreter = Interpreter::new();
+
+        let expression = Expression {
+            kind: ExpressionKind::Call {
+                callee: vec!["unknown".into()],
+                arguments: vec![],
+            },
+            span: span(),
+        };
+
+        assert!(interpreter.evaluate(&expression).is_err());
+    }
+
+    #[test]
+    fn interpreter_short_circuits_and() {
+        let mut interpreter = Interpreter::new();
+
+        let expression = binary(
+            literal(Literal::Boolean(false)),
+            BinaryOperator::And,
+            identifier("undefined"),
+        );
+
+        assert_eq!(interpreter.evaluate(&expression), Ok(Value::Boolean(false)));
+    }
+
+    #[test]
+    fn interpreter_short_circuits_or() {
+        let mut interpreter = Interpreter::new();
+
+        let expression = binary(
+            literal(Literal::Boolean(true)),
+            BinaryOperator::Or,
+            identifier("undefined"),
+        );
+
+        assert_eq!(interpreter.evaluate(&expression), Ok(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn interpreter_rejects_division_by_zero() {
+        let mut interpreter = Interpreter::new();
+
+        let expression = binary(integer(10), BinaryOperator::Divide, integer(0));
+
+        assert!(interpreter.evaluate(&expression).is_err());
+    }
+}

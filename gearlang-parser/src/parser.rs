@@ -1,0 +1,601 @@
+use gearlang_core::Span;
+use gearlang_lexer::{Token, TokenKind};
+
+use crate::ast::{
+    BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
+    TypeName, UnaryOperator,
+};
+use crate::MatchArm;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParserError {
+    pub message: String,
+    pub span: Span,
+}
+
+pub struct Parser<'a> {
+    tokens: &'a [Token],
+    current: usize,
+}
+
+impl<'a> Parser<'a> {
+    pub fn new(tokens: &'a [Token]) -> Self {
+        Self { tokens, current: 0 }
+    }
+
+    pub fn parse(tokens: &'a [Token]) -> Result<Program, ParserError> {
+        Self::new(tokens).parse_program()
+    }
+
+    pub fn parse_program(mut self) -> Result<Program, ParserError> {
+        let mut statements = Vec::new();
+
+        while !self.is_at_end() {
+            statements.push(self.parse_statement()?);
+        }
+
+        Ok(Program { statements })
+    }
+
+    fn parse_statement(&mut self) -> Result<Statement, ParserError> {
+        if self.match_token(&TokenKind::Import) {
+            return self.parse_import_statement();
+        }
+
+        if self.match_token(&TokenKind::Var) {
+            let start = self.previous_span();
+            return self.parse_variable_declaration(false, start);
+        }
+
+        if self.match_token(&TokenKind::Const) {
+            let start = self.previous_span();
+
+            self.consume(&TokenKind::Var, "Expected 'var' after 'const'")?;
+
+            return self.parse_variable_declaration(true, start);
+        }
+
+        if self.match_token(&TokenKind::If) {
+            return self.parse_if_statement();
+        }
+
+        if self.match_token(&TokenKind::Match) {
+            return self.parse_match_statement();
+        }
+
+        if self.match_token(&TokenKind::LeftBrace) {
+            return self.parse_block_statement();
+        }
+
+        self.parse_expression_statement()
+    }
+
+    fn parse_match_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+
+        let value = self.parse_expression(0)?;
+
+        self.consume(
+            &TokenKind::LeftBrace,
+            "Expected '{' after match expression",
+        )?;
+
+        let mut arms = Vec::new();
+
+        while !self.check(&TokenKind::RightBrace) {
+            if self.is_at_end() {
+                return Err(self.error("Expected '}' after match arms"));
+            }
+
+            let pattern = if self.check(&TokenKind::Identifier("_".into())) {
+                self.advance();
+                None
+            } else {
+                Some(self.parse_expression(0)?)
+            };
+
+            self.consume(
+                &TokenKind::FatArrow,
+                "Expected '=>' after match pattern",
+            )?;
+
+            let body = self.parse_required_block()?;
+
+            arms.push(MatchArm { pattern, body });
+
+            if !self.match_token(&TokenKind::Comma) {
+                break;
+            }
+        }
+
+        let end = self
+            .consume(&TokenKind::RightBrace, "Expected '}' after match arms")?
+            .span;
+
+        Ok(Statement {
+            kind: StatementKind::Match { value, arms },
+            span: Span::new(start.start, end.end),
+        })
+    }
+
+    fn parse_import_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+        let mut path = vec![self.consume_identifier("Expected module name")?];
+
+        while self.match_token(&TokenKind::Dot) {
+            path.push(self.consume_identifier("Expected module name after '.'")?);
+        }
+
+        let alias = if self.match_token(&TokenKind::As) {
+            Some(self.consume_identifier("Expected alias name")?)
+        } else {
+            None
+        };
+
+        let end = self
+            .consume(&TokenKind::Semicolon, "Expected ';' after import")?
+            .span;
+
+        Ok(Statement {
+            kind: StatementKind::Import { path, alias },
+            span: Span::new(start.start, end.end),
+        })
+    }
+
+    fn parse_variable_declaration(
+        &mut self,
+        is_const: bool,
+        start: Span,
+    ) -> Result<Statement, ParserError> {
+        let name = self.consume_identifier("Expected variable name")?;
+
+        let ty = if self.match_token(&TokenKind::Colon) {
+            Some(self.parse_type()?)
+        } else {
+            None
+        };
+
+        let initializer = if self.match_token(&TokenKind::Equal) {
+            Some(self.parse_expression(0)?)
+        } else {
+            None
+        };
+
+        let end = self
+            .consume(
+                &TokenKind::Semicolon,
+                "Expected ';' after variable declaration",
+            )?;
+
+        let start = self.previous_span();
+
+        Ok(Statement {
+            kind: StatementKind::VariableDeclaration {
+                name,
+                ty,
+                initializer,
+                is_const,
+            },
+            span: Span::new(start.start, end.span.end),
+        })
+    }
+
+    fn parse_type(&mut self) -> Result<TypeName, ParserError> {
+        let token = self.advance().ok_or_else(|| self.error("Expected type"))?;
+
+        match token.kind {
+            TokenKind::Int => Ok(TypeName::Int),
+            TokenKind::Float => Ok(TypeName::Float),
+            TokenKind::Bool => Ok(TypeName::Bool),
+            TokenKind::String => Ok(TypeName::String),
+            TokenKind::Char => Ok(TypeName::Char),
+            _ => Err(ParserError {
+                message: "Expected type".into(),
+                span: token.span,
+            }),
+        }
+    }
+
+    fn parse_if_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+
+        let condition = self.parse_expression(0)?;
+
+        let then_branch = Box::new(self.parse_required_block()?);
+
+        let else_branch = if self.match_token(&TokenKind::Else) {
+            if self.match_token(&TokenKind::If) {
+                Some(Box::new(self.parse_if_statement()?))
+            } else {
+                Some(Box::new(self.parse_required_block()?))
+            }
+        } else {
+            None
+        };
+
+        let end = else_branch
+            .as_ref()
+            .map_or(then_branch.span, |branch| branch.span);
+
+        Ok(Statement {
+            kind: StatementKind::If {
+                condition,
+                then_branch,
+                else_branch,
+            },
+            span: Span::new(start.start, end.end),
+        })
+    }
+
+    fn parse_required_block(&mut self) -> Result<Statement, ParserError> {
+        self.consume(&TokenKind::LeftBrace, "Expected '{' before block")?;
+        self.parse_block_statement()
+    }
+
+    fn parse_block_statement(&mut self) -> Result<Statement, ParserError> {
+        let start = self.previous_span();
+        let mut statements = Vec::new();
+
+        while !self.check(&TokenKind::RightBrace) && !self.is_at_end() {
+            statements.push(self.parse_statement()?);
+        }
+
+        let end = self
+            .consume(&TokenKind::RightBrace, "Expected '}' after block")?
+            .span;
+
+        Ok(Statement {
+            kind: StatementKind::Block(statements),
+            span: Span::new(start.start, end.end),
+        })
+    }
+
+    fn parse_expression_statement(&mut self) -> Result<Statement, ParserError> {
+        let expression = self.parse_expression(0)?;
+
+        let end = self
+            .consume(&TokenKind::Semicolon, "Expected ';' after expression")?
+            .span;
+
+        Ok(Statement {
+            span: Span::new(expression.span.start, end.end),
+            kind: StatementKind::Expression(expression),
+        })
+    }
+
+    fn parse_expression(&mut self, min_precedence: u8) -> Result<Expression, ParserError> {
+        let mut left = self.parse_prefix()?;
+
+        loop {
+            if self.check(&TokenKind::LeftParen) {
+                if 8 < min_precedence {
+                    break;
+                }
+
+                left = self.parse_call(left)?;
+                continue;
+            }
+
+            if self.check(&TokenKind::Dot) {
+                if 8 < min_precedence {
+                    break;
+                }
+
+                left = self.parse_member_call(left)?;
+                continue;
+            }
+
+            let Some((operator, precedence)) = self.current_binary_operator() else {
+                break;
+            };
+
+            if precedence < min_precedence {
+                break;
+            }
+
+            self.advance();
+
+            if operator == BinaryOperator::Equal {
+                let name = match left.kind {
+                    ExpressionKind::Identifier(name) => name,
+                    _ => {
+                        return Err(ParserError {
+                            message: "Invalid assignment target".into(),
+                            span: left.span,
+                        });
+                    }
+                };
+
+                let value = self.parse_expression(precedence)?;
+                let span = Span::new(left.span.start, value.span.end);
+
+                left = Expression {
+                    kind: ExpressionKind::Assignment {
+                        name,
+                        value: Box::new(value),
+                    },
+                    span,
+                };
+
+                continue;
+            }
+
+            let right = self.parse_expression(precedence + 1)?;
+            let span = Span::new(left.span.start, right.span.end);
+
+            left = Expression {
+                kind: ExpressionKind::Binary {
+                    left: Box::new(left),
+                    operator,
+                    right: Box::new(right),
+                },
+                span,
+            };
+        }
+
+        Ok(left)
+    }
+
+    fn parse_prefix(&mut self) -> Result<Expression, ParserError> {
+        let token = self
+            .advance()
+            .ok_or_else(|| self.error("Expected expression"))?;
+
+        match token.kind {
+            TokenKind::IntLiteral(value) => Ok(Expression {
+                kind: ExpressionKind::Literal(Literal::Integer(value)),
+                span: token.span,
+            }),
+
+            TokenKind::FloatLiteral(value) => Ok(Expression {
+                kind: ExpressionKind::Literal(Literal::Float(value)),
+                span: token.span,
+            }),
+
+            TokenKind::StringLiteral(value) => Ok(Expression {
+                kind: ExpressionKind::Literal(Literal::String(value)),
+                span: token.span,
+            }),
+
+            TokenKind::CharLiteral(value) => Ok(Expression {
+                kind: ExpressionKind::Literal(Literal::Character(value)),
+                span: token.span,
+            }),
+
+            TokenKind::True => Ok(Expression {
+                kind: ExpressionKind::Literal(Literal::Boolean(true)),
+                span: token.span,
+            }),
+
+            TokenKind::False => Ok(Expression {
+                kind: ExpressionKind::Literal(Literal::Boolean(false)),
+                span: token.span,
+            }),
+
+            TokenKind::Identifier(name) => Ok(Expression {
+                kind: ExpressionKind::Identifier(name),
+                span: token.span,
+            }),
+
+            TokenKind::Minus | TokenKind::Bang => {
+                let operator = match token.kind {
+                    TokenKind::Minus => UnaryOperator::Negate,
+                    TokenKind::Bang => UnaryOperator::Not,
+                    _ => unreachable!(),
+                };
+
+                let operand = self.parse_expression(8)?;
+                let span = Span::new(token.span.start, operand.span.end);
+
+                Ok(Expression {
+                    kind: ExpressionKind::Unary {
+                        operator,
+                        operand: Box::new(operand),
+                    },
+                    span,
+                })
+            }
+
+            TokenKind::LeftParen => {
+                let expression = self.parse_expression(0)?;
+
+                let end = self
+                    .consume(&TokenKind::RightParen, "Expected ')' after expression")?
+                    .span;
+
+                Ok(Expression {
+                    span: Span::new(token.span.start, end.end),
+                    ..expression
+                })
+            }
+
+            _ => Err(ParserError {
+                message: "Expected expression".into(),
+                span: token.span,
+            }),
+        }
+    }
+
+    fn parse_call(&mut self, callee: Expression) -> Result<Expression, ParserError> {
+        let name = match callee.kind {
+            ExpressionKind::Identifier(name) => vec![name],
+            _ => {
+                return Err(ParserError {
+                    message: "Invalid function name".into(),
+                    span: callee.span,
+                });
+            }
+        };
+
+        self.consume(&TokenKind::LeftParen, "Expected '('")?;
+
+        let mut arguments = Vec::new();
+
+        if !self.check(&TokenKind::RightParen) {
+            loop {
+                arguments.push(self.parse_expression(0)?);
+
+                if !self.match_token(&TokenKind::Comma) {
+                    break;
+                }
+            }
+        }
+
+        let end = self
+            .consume(&TokenKind::RightParen, "Expected ')' after arguments")?
+            .span;
+
+        Ok(Expression {
+            kind: ExpressionKind::Call {
+                callee: name,
+                arguments,
+            },
+            span: Span::new(callee.span.start, end.end),
+        })
+    }
+
+    fn parse_member_call(&mut self, mut expression: Expression) -> Result<Expression, ParserError> {
+        let mut callee = match expression.kind {
+            ExpressionKind::Identifier(name) => vec![name],
+            ExpressionKind::Call { callee, arguments } => {
+                expression.kind = ExpressionKind::Call { callee, arguments };
+                return Err(ParserError {
+                    message: "Nested member calls are not supported".into(),
+                    span: expression.span,
+                });
+            }
+            _ => {
+                return Err(ParserError {
+                    message: "Expected identifier before '.'".into(),
+                    span: expression.span,
+                });
+            }
+        };
+
+        while self.match_token(&TokenKind::Dot) {
+            callee.push(self.consume_identifier("Expected member name")?);
+
+            if !self.check(&TokenKind::Dot) {
+                break;
+            }
+        }
+
+        self.consume(&TokenKind::LeftParen, "Expected '(' after function name")?;
+
+        let mut arguments = Vec::new();
+
+        if !self.check(&TokenKind::RightParen) {
+            loop {
+                arguments.push(self.parse_expression(0)?);
+
+                if !self.match_token(&TokenKind::Comma) {
+                    break;
+                }
+            }
+        }
+
+        let end = self
+            .consume(&TokenKind::RightParen, "Expected ')' after arguments")?
+            .span;
+
+        Ok(Expression {
+            kind: ExpressionKind::Call { callee, arguments },
+            span: Span::new(expression.span.start, end.end),
+        })
+    }
+
+    fn current_binary_operator(&self) -> Option<(BinaryOperator, u8)> {
+        let token = &self.peek()?.kind;
+
+        Some(match token {
+            TokenKind::Equal => (BinaryOperator::Equal, 1),
+            TokenKind::OrOr => (BinaryOperator::Or, 2),
+            TokenKind::AndAnd => (BinaryOperator::And, 3),
+            TokenKind::EqualEqual => (BinaryOperator::Equal, 4),
+            TokenKind::BangEqual => (BinaryOperator::NotEqual, 4),
+            TokenKind::Less => (BinaryOperator::Less, 5),
+            TokenKind::LessEqual => (BinaryOperator::LessEqual, 5),
+            TokenKind::Greater => (BinaryOperator::Greater, 5),
+            TokenKind::GreaterEqual => (BinaryOperator::GreaterEqual, 5),
+            TokenKind::Plus => (BinaryOperator::Add, 6),
+            TokenKind::Minus => (BinaryOperator::Subtract, 6),
+            TokenKind::Star => (BinaryOperator::Multiply, 7),
+            TokenKind::Slash => (BinaryOperator::Divide, 7),
+            TokenKind::Percent => (BinaryOperator::Modulo, 7),
+            _ => return None,
+        })
+    }
+
+    fn consume_identifier(&mut self, message: &str) -> Result<String, ParserError> {
+        let token = self.advance().ok_or_else(|| self.error(message))?;
+
+        match token.kind {
+            TokenKind::Identifier(name) => Ok(name),
+            _ => Err(ParserError {
+                message: message.into(),
+                span: token.span,
+            }),
+        }
+    }
+
+    fn consume(&mut self, expected: &TokenKind, message: &str) -> Result<Token, ParserError> {
+        if self.check(expected) {
+            return Ok(self.advance().unwrap());
+        }
+
+        Err(self.error(message))
+    }
+
+    fn match_token(&mut self, expected: &TokenKind) -> bool {
+        if !self.check(expected) {
+            return false;
+        }
+
+        self.advance();
+        true
+    }
+
+    fn check(&self, expected: &TokenKind) -> bool {
+        self.peek().is_some_and(|token| {
+            std::mem::discriminant(&token.kind) == std::mem::discriminant(expected)
+        })
+    }
+
+    fn advance(&mut self) -> Option<Token> {
+        if self.is_at_end() {
+            return None;
+        }
+
+        let token = self.tokens[self.current].clone();
+        self.current += 1;
+        Some(token)
+    }
+
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.current)
+    }
+
+    fn previous_span(&self) -> Span {
+        self.tokens[self.current - 1].span
+    }
+
+    fn is_at_end(&self) -> bool {
+        self.current >= self.tokens.len()
+    }
+
+    fn error(&self, message: &str) -> ParserError {
+        let span = self.peek().map_or_else(
+            || {
+                self.tokens
+                    .last()
+                    .map_or(Span::new(0, 0), |token| Span::empty(token.span.end))
+            },
+            |token| token.span,
+        );
+
+        ParserError {
+            message: message.into(),
+            span,
+        }
+    }
+}

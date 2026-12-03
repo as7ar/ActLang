@@ -1,0 +1,418 @@
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::collections::HashSet;
+use gearlang_core::Span;
+use gearlang_parser::{
+    BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
+    UnaryOperator,
+};
+
+use crate::{Environment, EnvironmentError, EnvironmentRef, Value};
+
+pub type NativeFunction = Rc<dyn Fn(&[Value]) -> Result<Value, RuntimeError>>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuntimeError {
+    pub message: String,
+    pub span: Span,
+}
+
+impl RuntimeError {
+    pub fn new(message: impl Into<String>, span: Span) -> Self {
+        Self {
+            message: message.into(),
+            span,
+        }
+    }
+
+    fn from_environment(error: EnvironmentError, span: Span) -> Self {
+        Self::new(format!("{error:?}"), span)
+    }
+}
+
+pub struct Interpreter {
+    environment: EnvironmentRef,
+    functions: HashMap<Vec<String>, NativeFunction>,
+    modules: HashSet<Vec<String>>,
+    imports: HashMap<String, Vec<String>>,
+}
+
+impl Interpreter {
+    pub fn new() -> Self {
+        Self {
+            environment: Environment::shared(),
+            functions: HashMap::new(),
+            modules: HashSet::new(),
+            imports: HashMap::new(),
+        }
+    }
+
+    pub fn environment(&self) -> EnvironmentRef {
+        self.environment.clone()
+    }
+
+    pub fn register_function(
+        &mut self,
+        path: Vec<String>,
+        function: impl Fn(&[Value]) -> Result<Value, RuntimeError> + 'static,
+    ) {
+        if path.len() > 1 {
+            self.modules.insert(path[..path.len() - 1].to_vec());
+        }
+
+        self.functions.insert(path, Rc::new(function));
+    }
+
+
+    pub fn interpret(&mut self, program: &Program) -> Result<(), RuntimeError> {
+        for statement in &program.statements {
+            self.execute_statement(statement)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn evaluate(&mut self, expression: &Expression) -> Result<Value, RuntimeError> {
+        match &expression.kind {
+            ExpressionKind::Literal(literal) => Ok(match literal {
+                Literal::Integer(value) => Value::Integer(*value),
+                Literal::Float(value) => Value::Float(*value),
+                Literal::Boolean(value) => Value::Boolean(*value),
+                Literal::String(value) => Value::String(value.clone()),
+                Literal::Character(value) => Value::Character(*value),
+            }),
+
+            ExpressionKind::Identifier(name) => self
+                .environment
+                .borrow()
+                .get(name)
+                .map_err(|error| RuntimeError::from_environment(error, expression.span.clone())),
+
+            ExpressionKind::Unary { operator, operand } => {
+                let value = self.evaluate(operand)?;
+
+                match operator {
+                    UnaryOperator::Negate => match value {
+                        Value::Integer(value) => {
+                            value.checked_neg().map(Value::Integer).ok_or_else(|| {
+                                RuntimeError::new("Integer overflow", expression.span.clone())
+                            })
+                        }
+                        Value::Float(value) => Ok(Value::Float(-value)),
+                        _ => Err(RuntimeError::new(
+                            "Unary '-' requires a numeric value",
+                            expression.span.clone(),
+                        )),
+                    },
+
+                    UnaryOperator::Not => Ok(Value::Boolean(!value.is_truthy())),
+                }
+            }
+
+            ExpressionKind::Binary {
+                left,
+                operator,
+                right,
+            } => {
+                let left_value = self.evaluate(left)?;
+
+                if *operator == BinaryOperator::And && !left_value.is_truthy() {
+                    return Ok(Value::Boolean(false));
+                }
+
+                if *operator == BinaryOperator::Or && left_value.is_truthy() {
+                    return Ok(Value::Boolean(true));
+                }
+
+                let right_value = self.evaluate(right)?;
+
+                Self::evaluate_binary(left_value, *operator, right_value, expression.span.clone())
+            }
+
+            ExpressionKind::Assignment { name, value } => {
+                let value = self.evaluate(value)?;
+
+                self.environment
+                    .borrow_mut()
+                    .assign(name, value.clone())
+                    .map_err(|error| {
+                        RuntimeError::from_environment(error, expression.span.clone())
+                    })?;
+
+                Ok(value)
+            }
+
+            ExpressionKind::Call { callee, arguments } => {
+                let mut resolved_path = callee.clone();
+
+                if let Some(module_path) = self.imports.get(&callee[0]) {
+                    resolved_path = module_path
+                        .iter()
+                        .cloned()
+                        .chain(callee.iter().skip(1).cloned())
+                        .collect();
+                }
+
+                let function = self.functions.get(&resolved_path).cloned().ok_or_else(|| {
+                    RuntimeError::new(
+                        format!("Unknown function: {}", resolved_path.join(".")),
+                        expression.span,
+                    )
+                })?;
+
+                let mut values = Vec::with_capacity(arguments.len());
+
+                for argument in arguments {
+                    values.push(self.evaluate(argument)?);
+                }
+
+                function(&values).map_err(|mut error| {
+                    error.span = expression.span;
+                    error
+                })
+            }
+        }
+    }
+
+    pub fn register_module(&mut self, path: Vec<String>) {
+        self.modules.insert(path);
+    }
+
+    fn execute_statement(&mut self, statement: &Statement) -> Result<(), RuntimeError> {
+        match &statement.kind {
+            StatementKind::Import { path, alias } => {
+                if !self.modules.contains(path) {
+                    return Err(RuntimeError::new(
+                        format!("Module not found: {}", path.join(".")),
+                        statement.span,
+                    ));
+                }
+
+                let name = alias
+                    .clone()
+                    .unwrap_or_else(|| path.last().cloned().unwrap_or_default());
+
+                if self.imports.contains_key(&name) {
+                    return Err(RuntimeError::new(
+                        format!("Module alias already imported: {name}"),
+                        statement.span,
+                    ));
+                }
+
+                self.imports.insert(name, path.clone());
+            }
+            StatementKind::VariableDeclaration {
+                name,
+                initializer,
+                is_const,
+                ..
+            } => {
+                if *is_const && initializer.is_none() {
+                    return Err(RuntimeError::new(
+                        "Constant variables require an initializer",
+                        statement.span.clone(),
+                    ));
+                }
+
+                let value = match initializer {
+                    Some(expression) => self.evaluate(expression)?,
+                    None => Value::Null,
+                };
+
+                self.environment
+                    .borrow_mut()
+                    .define(name.clone(), value, *is_const)
+                    .map_err(|error| {
+                        RuntimeError::from_environment(error, statement.span.clone())
+                    })?;
+            }
+
+            StatementKind::Expression(expression) => {
+                self.evaluate(expression)?;
+            }
+
+            StatementKind::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                if self.evaluate(condition)?.is_truthy() {
+                    self.execute_statement(then_branch)?;
+                } else if let Some(else_branch) = else_branch {
+                    self.execute_statement(else_branch)?;
+                }
+            }
+
+            StatementKind::Match { value, arms } => {
+                let value = self.evaluate(value)?;
+
+                for arm in arms {
+                    let matched = match &arm.pattern {
+                        Some(pattern) => {
+                            let pattern_value = self.evaluate(pattern)?;
+                            self.values_equal(&value, &pattern_value)
+                        }
+                        None => true,
+                    };
+
+                    if matched {
+                        return self.execute_statement(&arm.body);
+                    }
+                }
+            }
+
+            StatementKind::Block(statements) => {
+                self.execute_block(statements)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn values_equal(&self, left: &Value, right: &Value) -> bool {
+        left == right
+    }
+
+    fn execute_block(&mut self, statements: &[Statement]) -> Result<(), RuntimeError> {
+        let previous = self.environment.clone();
+
+        self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
+
+        let result = (|| {
+            for statement in statements {
+                self.execute_statement(statement)?;
+            }
+
+            Ok(())
+        })();
+
+        self.environment = previous;
+
+        result
+    }
+
+    fn evaluate_binary(
+        left: Value,
+        operator: BinaryOperator,
+        right: Value,
+        span: Span,
+    ) -> Result<Value, RuntimeError> {
+        use BinaryOperator::*;
+
+        match operator {
+            Add => match (left, right) {
+                (Value::Integer(a), Value::Integer(b)) => a
+                    .checked_add(b)
+                    .map(Value::Integer)
+                    .ok_or_else(|| RuntimeError::new("Integer overflow", span)),
+                (Value::String(mut a), Value::String(b)) => {
+                    a.push_str(&b);
+                    Ok(Value::String(a))
+                }
+                (a, b) => Self::numeric_operation(a, b, operator, span),
+            },
+
+            Subtract | Multiply | Divide | Modulo => {
+                Self::numeric_operation(left, right, operator, span)
+            }
+
+            Equal => Ok(Value::Boolean(left == right)),
+            NotEqual => Ok(Value::Boolean(left != right)),
+
+            Less | LessEqual | Greater | GreaterEqual => {
+                let ordering = Self::compare_values(&left, &right)
+                    .ok_or_else(|| RuntimeError::new("Values cannot be compared", span.clone()))?;
+
+                let result = match operator {
+                    Less => ordering.is_lt(),
+                    LessEqual => !ordering.is_gt(),
+                    Greater => ordering.is_gt(),
+                    GreaterEqual => !ordering.is_lt(),
+                    _ => unreachable!(),
+                };
+
+                Ok(Value::Boolean(result))
+            }
+
+            And | Or => unreachable!(),
+        }
+    }
+
+    fn numeric_operation(
+        left: Value,
+        right: Value,
+        operator: BinaryOperator,
+        span: Span,
+    ) -> Result<Value, RuntimeError> {
+        use BinaryOperator::*;
+
+        match (left, right) {
+            (Value::Integer(a), Value::Integer(b)) => {
+                let result = match operator {
+                    Add => a.checked_add(b),
+                    Subtract => a.checked_sub(b),
+                    Multiply => a.checked_mul(b),
+                    Divide => a.checked_div(b),
+                    Modulo => a.checked_rem(b),
+                    _ => unreachable!(),
+                };
+
+                result
+                    .map(Value::Integer)
+                    .ok_or_else(|| RuntimeError::new("Integer overflow or division by zero", span))
+            }
+
+            (a, b) => {
+                let a = Self::to_float(a).ok_or_else(|| {
+                    RuntimeError::new("Operator requires numeric values", span.clone())
+                })?;
+
+                let b = Self::to_float(b).ok_or_else(|| {
+                    RuntimeError::new("Operator requires numeric values", span.clone())
+                })?;
+
+                if matches!(operator, Divide | Modulo) && b == 0.0 {
+                    return Err(RuntimeError::new("Division by zero", span));
+                }
+
+                let result = match operator {
+                    Add => a + b,
+                    Subtract => a - b,
+                    Multiply => a * b,
+                    Divide => a / b,
+                    Modulo => a % b,
+                    _ => unreachable!(),
+                };
+
+                Ok(Value::Float(result))
+            }
+        }
+    }
+
+    fn to_float(value: Value) -> Option<f64> {
+        match value {
+            Value::Integer(value) => Some(value as f64),
+            Value::Float(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn compare_values(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
+        match (left, right) {
+            (Value::Integer(a), Value::Integer(b)) => Some(a.cmp(b)),
+            (Value::String(a), Value::String(b)) => Some(a.cmp(b)),
+            (Value::Character(a), Value::Character(b)) => Some(a.cmp(b)),
+            (a, b) => {
+                let a = Self::to_float(a.clone())?;
+                let b = Self::to_float(b.clone())?;
+
+                a.partial_cmp(&b)
+            }
+        }
+    }
+}
+
+impl Default for Interpreter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
