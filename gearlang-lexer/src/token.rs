@@ -32,6 +32,7 @@ pub enum TokenKind {
     Break,
     #[token("continue")]
     Continue,
+    #[token("fn")]
     #[token("function")]
     Fn,
     #[token("return")]
