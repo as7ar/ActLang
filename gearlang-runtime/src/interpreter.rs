@@ -79,6 +79,7 @@ impl Interpreter {
                 Literal::Boolean(value) => Value::Boolean(*value),
                 Literal::String(value) => Value::String(value.clone()),
                 Literal::Character(value) => Value::Character(*value),
+                Literal::Null => Value::Null,
             }),
 
             ExpressionKind::Identifier(name) => self
@@ -105,6 +106,10 @@ impl Interpreter {
                     },
 
                     UnaryOperator::Not => Ok(Value::Boolean(!value.is_truthy())),
+                    UnaryOperator::BitNot => match value {
+                        Value::Integer(value) => Ok(Value::Integer(!value)),
+                        _ => Err(RuntimeError::new("Unary '~' requires an integer", expression.span.clone())),
+                    },
                 }
             }
 
@@ -333,7 +338,21 @@ impl Interpreter {
                 Ok(Value::Boolean(result))
             }
 
-            And | Or => unreachable!(),
+            And | Or => Ok(Value::Boolean(right.is_truthy())),
+            BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight => {
+                let (Value::Integer(a), Value::Integer(b)) = (left, right) else {
+                    return Err(RuntimeError::new("Bitwise operators require integer values", span));
+                };
+                let value = match operator {
+                    BitAnd => a & b,
+                    BitOr => a | b,
+                    BitXor => a ^ b,
+                    ShiftLeft => a.checked_shl(u32::try_from(b).unwrap_or(u32::MAX)),
+                    ShiftRight => a.checked_shr(u32::try_from(b).unwrap_or(u32::MAX)),
+                    _ => unreachable!(),
+                };
+                value.map(Value::Integer).ok_or_else(|| RuntimeError::new("Invalid shift amount or integer overflow", span))
+            }
         }
     }
 
