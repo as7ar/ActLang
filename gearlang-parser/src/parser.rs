@@ -287,6 +287,7 @@ impl<'a> Parser<'a> {
             TokenKind::Bool => Ok(TypeName::Bool),
             TokenKind::String => Ok(TypeName::String),
             TokenKind::Char => Ok(TypeName::Char),
+            TokenKind::Identifier(name) => Ok(TypeName::Custom(name)),
             _ => Err(ParserError {
                 message: "Expected type".into(),
                 span: token.span,
