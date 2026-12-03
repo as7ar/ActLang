@@ -242,6 +242,24 @@ mod tests {
     }
 
     #[test]
+    fn parse_struct_arrays_and_member_access() {
+        let program = parse("struct Player { name: string; score: int; } var players = [1, 2, 3]; var score = players[1]; var name = player.name;").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::Struct { .. }));
+        let StatementKind::VariableDeclaration { initializer: Some(array), .. } = &program.statements[1].kind else {
+            panic!("Expected array initializer");
+        };
+        assert!(matches!(array.kind, ExpressionKind::Array(_)));
+        let StatementKind::VariableDeclaration { initializer: Some(index), .. } = &program.statements[2].kind else {
+            panic!("Expected index initializer");
+        };
+        assert!(matches!(index.kind, ExpressionKind::Index { .. }));
+        let StatementKind::VariableDeclaration { initializer: Some(member), .. } = &program.statements[3].kind else {
+            panic!("Expected member initializer");
+        };
+        assert!(matches!(member.kind, ExpressionKind::Member { .. }));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
