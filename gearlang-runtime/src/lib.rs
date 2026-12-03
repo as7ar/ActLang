@@ -319,6 +319,27 @@ mod tests {
     }
 
     #[test]
+    fn interpreter_evaluates_logical_operators_without_panicking() {
+        let mut interpreter = Interpreter::new();
+        assert_eq!(
+            interpreter.evaluate(&binary(literal(Literal::Boolean(true)), BinaryOperator::And, literal(Literal::Boolean(true)))),
+            Ok(Value::Boolean(true))
+        );
+        assert_eq!(
+            interpreter.evaluate(&binary(literal(Literal::Boolean(false)), BinaryOperator::Or, literal(Literal::Boolean(true)))),
+            Ok(Value::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn interpreter_evaluates_null_and_bitwise_operators() {
+        let mut interpreter = Interpreter::new();
+        assert_eq!(interpreter.evaluate(&literal(Literal::Null)), Ok(Value::Null));
+        assert_eq!(interpreter.evaluate(&binary(integer(6), BinaryOperator::BitAnd, integer(3))), Ok(Value::Integer(2)));
+        assert_eq!(interpreter.evaluate(&binary(integer(1), BinaryOperator::ShiftLeft, integer(3))), Ok(Value::Integer(8)));
+    }
+
+    #[test]
     fn interpreter_rejects_division_by_zero() {
         let mut interpreter = Interpreter::new();
 
