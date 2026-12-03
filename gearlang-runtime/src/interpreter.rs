@@ -209,6 +209,7 @@ impl Interpreter {
                 name,
                 initializer,
                 is_const,
+                ty,
                 ..
             } => {
                 if *is_const && initializer.is_none() {
