@@ -103,6 +103,7 @@ pub enum UnaryOperator {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BinaryOperator {
+    Assign,
     Add,
     Subtract,
     Multiply,
