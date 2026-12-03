@@ -505,6 +505,75 @@ mod tests {
     }
 
     #[test]
+    fn interpreter_mutates_nested_array_and_struct_values() {
+        let mut interpreter = Interpreter::new();
+        let point = Statement {
+            kind: StatementKind::Struct {
+                name: "Point".into(),
+                fields: vec![gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+            },
+            span: span(),
+        };
+        let point_value = Expression {
+            kind: ExpressionKind::Call { callee: vec!["Point".into()], arguments: vec![integer(1)] },
+            span: span(),
+        };
+        let array = Expression {
+            kind: ExpressionKind::Array(vec![point_value]),
+            span: span(),
+        };
+        let values = declaration("values", Some(array), false);
+        let indexed = Expression {
+            kind: ExpressionKind::Index {
+                object: Box::new(identifier("values")),
+                index: Box::new(integer(0)),
+            },
+            span: span(),
+        };
+        let assignment = Expression {
+            kind: ExpressionKind::MemberAssignment {
+                object: Box::new(indexed),
+                name: "x".into(),
+                value: Box::new(integer(42)),
+            },
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![point, values, expression_statement(assignment)])).unwrap();
+        let indexed = Expression {
+            kind: ExpressionKind::Index { object: Box::new(identifier("values")), index: Box::new(integer(0)) },
+            span: span(),
+        };
+        let member = Expression {
+            kind: ExpressionKind::Member { object: Box::new(indexed), name: "x".into() },
+            span: span(),
+        };
+        assert_eq!(interpreter.evaluate(&member), Ok(Value::Integer(42)));
+    }
+
+    #[test]
+    fn interpreter_assigns_array_elements() {
+        let mut interpreter = Interpreter::new();
+        let array = Expression { kind: ExpressionKind::Array(vec![integer(1), integer(2)]), span: span() };
+        let target = Expression {
+            kind: ExpressionKind::IndexAssignment {
+                object: Box::new(identifier("values")),
+                index: Box::new(integer(1)),
+                value: Box::new(integer(9)),
+            },
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![
+            declaration("values", Some(array), false),
+            expression_statement(target),
+        ])).unwrap();
+        let index = Expression {
+            kind: ExpressionKind::Index { object: Box::new(identifier("values")), index: Box::new(integer(1)) },
+            span: span(),
+        };
+        assert_eq!(interpreter.evaluate(&index), Ok(Value::Integer(9)));
+    }
+
+    #[test]
     fn interpreter_rejects_division_by_zero() {
         let mut interpreter = Interpreter::new();
 
