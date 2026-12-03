@@ -315,6 +315,28 @@ impl Interpreter {
                 }
             }
 
+            StatementKind::For { name, iterable, body } => {
+                let value = self.evaluate(iterable)?;
+                let Value::String(value) = value else {
+                    return Err(RuntimeError::new("for-in currently requires a string iterable", statement.span));
+                };
+                for character in value.chars() {
+                    let previous = self.environment.clone();
+                    self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
+                    let result = self.environment.borrow_mut().define(name.clone(), Value::Character(character), false);
+                    if let Err(error) = result {
+                        self.environment = previous;
+                        return Err(RuntimeError::from_environment(error, statement.span));
+                    }
+                    let flow = self.execute_statement(body);
+                    self.environment = previous;
+                    match flow? {
+                        ControlFlow::Normal | ControlFlow::Continue => {}
+                        ControlFlow::Break => break,
+                    }
+                }
+            }
+
             StatementKind::Break => return Ok(ControlFlow::Break),
             StatementKind::Continue => return Ok(ControlFlow::Continue),
 
