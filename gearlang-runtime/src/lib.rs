@@ -608,6 +608,32 @@ mod tests {
     }
 
     #[test]
+    fn interpreter_resolves_aliased_module_imports() {
+        let mut interpreter = Interpreter::new();
+        interpreter.register_function(vec!["stdlib".into(), "identity".into()], |arguments| {
+            arguments.first().cloned().ok_or_else(|| {
+                crate::RuntimeError::new("Expected one argument", span())
+            })
+        });
+        let import = Statement {
+            kind: StatementKind::Import {
+                path: vec!["stdlib".into()],
+                alias: Some("io".into()),
+            },
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![import])).unwrap();
+        let call = Expression {
+            kind: ExpressionKind::Call {
+                callee: vec!["io".into(), "identity".into()],
+                arguments: vec![integer(42)],
+            },
+            span: span(),
+        };
+        assert_eq!(interpreter.evaluate(&call), Ok(Value::Integer(42)));
+    }
+
+    #[test]
     fn interpreter_rejects_division_by_zero() {
         let mut interpreter = Interpreter::new();
 
