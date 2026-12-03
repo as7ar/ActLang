@@ -280,7 +280,7 @@ impl Interpreter {
                                 ));
                             }
                         }
-                        self.environment.borrow_mut().define(parameter.name.clone(), value, false)
+                        self.environment.borrow_mut().define_typed(parameter.name.clone(), value, false, parameter.ty.clone())
                             .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
                     }
 
@@ -366,7 +366,7 @@ impl Interpreter {
 
                 self.environment
                     .borrow_mut()
-                    .define(name.clone(), value, *is_const)
+                    .define_typed(name.clone(), value, *is_const, ty.clone())
                     .map_err(|error| {
                         RuntimeError::from_environment(error, statement.span.clone())
                     })?;
