@@ -278,6 +278,15 @@ mod tests {
     }
 
     #[test]
+    fn parse_compound_and_increment_assignments_on_members_and_indexes() {
+        let program = parse("player.score += 1; values[0] *= 2; ++player.score; values[1]--;").unwrap();
+        assert!(matches!(program.statements[0].kind, StatementKind::Expression(Expression { kind: ExpressionKind::MemberAssignment { .. }, .. })));
+        assert!(matches!(program.statements[1].kind, StatementKind::Expression(Expression { kind: ExpressionKind::IndexAssignment { .. }, .. })));
+        assert!(matches!(program.statements[2].kind, StatementKind::Expression(Expression { kind: ExpressionKind::MemberAssignment { .. }, .. })));
+        assert!(matches!(program.statements[3].kind, StatementKind::Expression(Expression { kind: ExpressionKind::IndexAssignment { .. }, .. })));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
