@@ -38,6 +38,11 @@ pub enum StatementKind {
         condition: Expression,
         body: Box<Statement>,
     },
+    For {
+        name: String,
+        iterable: Expression,
+        body: Box<Statement>,
+    },
     Break,
     Continue,
 }
