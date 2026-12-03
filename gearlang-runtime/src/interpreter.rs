@@ -469,7 +469,7 @@ impl Interpreter {
         }
     }
 
-    fn type_name(ty: &TypeName) -> &'static str {
+    fn type_name(ty: &TypeName) -> &str {
         match ty { TypeName::Int => "int", TypeName::Float => "float", TypeName::Bool => "bool", TypeName::String => "string", TypeName::Char => "char", TypeName::Custom(name) => name }
     }
 
