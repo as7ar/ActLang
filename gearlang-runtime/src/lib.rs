@@ -634,6 +634,33 @@ mod tests {
     }
 
     #[test]
+    fn interpreter_rejects_control_flow_outside_valid_contexts() {
+        let mut interpreter = Interpreter::new();
+        assert!(interpreter
+            .interpret(&program(vec![Statement {
+                kind: StatementKind::Break,
+                span: span(),
+            }]))
+            .is_err());
+
+        let mut interpreter = Interpreter::new();
+        assert!(interpreter
+            .interpret(&program(vec![Statement {
+                kind: StatementKind::Continue,
+                span: span(),
+            }]))
+            .is_err());
+
+        let mut interpreter = Interpreter::new();
+        assert!(interpreter
+            .interpret(&program(vec![Statement {
+                kind: StatementKind::Return(None),
+                span: span(),
+            }]))
+            .is_err());
+    }
+
+    #[test]
     fn interpreter_rejects_division_by_zero() {
         let mut interpreter = Interpreter::new();
 
