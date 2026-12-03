@@ -166,23 +166,27 @@ impl Interpreter {
 
             ExpressionKind::MemberAssignment { object, name, value } => {
                 let value = self.evaluate(value)?;
-                let ExpressionKind::Identifier(root) = &object.kind else {
-                    return Err(RuntimeError::new("Nested struct field assignment is not supported", expression.span));
+                let target = Expression {
+                    kind: ExpressionKind::Member {
+                        object: object.clone(),
+                        name: name.clone(),
+                    },
+                    span: expression.span,
                 };
-                let current = self.environment.borrow().get(root)
-                    .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
-                let Value::Struct { name: struct_name, mut fields } = current else {
-                    return Err(RuntimeError::new("Field assignment requires a struct value", expression.span));
+                self.write_back(&target, value.clone(), expression.span)?;
+                Ok(value)
+            }
+
+            ExpressionKind::IndexAssignment { object, index, value } => {
+                let value = self.evaluate(value)?;
+                let target = Expression {
+                    kind: ExpressionKind::Index {
+                        object: object.clone(),
+                        index: index.clone(),
+                    },
+                    span: expression.span,
                 };
-                let Some(definition) = self.structs.get(&struct_name).and_then(|definitions| definitions.iter().find(|field| field.name == *name)) else {
-                    return Err(RuntimeError::new(format!("Unknown struct field: {name}"), expression.span));
-                };
-                if !Self::matches_type(&definition.ty, &value) {
-                    return Err(RuntimeError::new(format!("Invalid value for field '{}': expected '{}', received '{}'", name, Self::type_name(&definition.ty), value.type_name()), expression.span));
-                }
-                fields.insert(name.clone(), value.clone());
-                self.environment.borrow_mut().assign(root, Value::Struct { name: struct_name, fields })
-                    .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
+                self.write_back(&target, value.clone(), expression.span)?;
                 Ok(value)
             }
 
@@ -496,6 +500,52 @@ impl Interpreter {
 
     fn values_equal(&self, left: &Value, right: &Value) -> bool {
         left == right
+    }
+
+    fn write_back(&mut self, target: &Expression, value: Value, span: Span) -> Result<(), RuntimeError> {
+        match &target.kind {
+            ExpressionKind::Identifier(name) => {
+                self.environment.borrow_mut().assign(name, value)
+                    .map_err(|error| RuntimeError::from_environment(error, span))
+            }
+            ExpressionKind::Member { object, name } => {
+                let current = self.evaluate(object)?;
+                let Value::Struct { name: struct_name, mut fields } = current else {
+                    return Err(RuntimeError::new("Member assignment requires a struct value", span));
+                };
+                let Some(definition) = self.structs.get(&struct_name)
+                    .and_then(|definitions| definitions.iter().find(|field| field.name == *name))
+                else {
+                    return Err(RuntimeError::new(format!("Unknown struct field: {name}"), span));
+                };
+                if !Self::matches_type(&definition.ty, &value) {
+                    return Err(RuntimeError::new(
+                        format!("Invalid value for field '{}': expected '{}', received '{}'", name, Self::type_name(&definition.ty), value.type_name()),
+                        span,
+                    ));
+                }
+                fields.insert(name.clone(), value);
+                self.write_back(object, Value::Struct { name: struct_name, fields }, span)
+            }
+            ExpressionKind::Index { object, index } => {
+                let index_value = self.evaluate(index)?;
+                let Value::Integer(index) = index_value else {
+                    return Err(RuntimeError::new("Array index must be an integer", span));
+                };
+                let index = usize::try_from(index)
+                    .map_err(|_| RuntimeError::new("Array index cannot be negative", span))?;
+                let current = self.evaluate(object)?;
+                let Value::Array(mut values) = current else {
+                    return Err(RuntimeError::new("Indexed assignment requires an array", span));
+                };
+                let Some(slot) = values.get_mut(index) else {
+                    return Err(RuntimeError::new("Array index out of bounds", span));
+                };
+                *slot = value;
+                self.write_back(object, Value::Array(values), span)
+            }
+            _ => Err(RuntimeError::new("Invalid assignment target", span)),
+        }
     }
 
     fn execute_block(&mut self, statements: &[Statement]) -> Result<ControlFlow, RuntimeError> {
