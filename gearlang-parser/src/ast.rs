@@ -141,6 +141,7 @@ pub enum TypeName {
     String,
     Char,
     Custom(String),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOperator {
