@@ -401,6 +401,48 @@ mod tests {
     }
 
     #[test]
+    fn interpreter_evaluates_array_indexing() {
+        let mut interpreter = Interpreter::new();
+        let array = Expression {
+            kind: ExpressionKind::Array(vec![integer(10), integer(20)]),
+            span: span(),
+        };
+        let index = Expression {
+            kind: ExpressionKind::Index { object: Box::new(array), index: Box::new(integer(1)) },
+            span: span(),
+        };
+        assert_eq!(interpreter.evaluate(&index), Ok(Value::Integer(20)));
+    }
+
+    #[test]
+    fn interpreter_constructs_struct_and_reads_field() {
+        let mut interpreter = Interpreter::new();
+        let declaration = Statement {
+            kind: StatementKind::Struct {
+                name: "Point".into(),
+                fields: vec![
+                    gearlang_parser::StructField { name: "x".into(), ty: TypeName::Int },
+                    gearlang_parser::StructField { name: "y".into(), ty: TypeName::Int },
+                ],
+            },
+            span: span(),
+        };
+        interpreter.interpret(&program(vec![declaration])).unwrap();
+        let point = Expression {
+            kind: ExpressionKind::Call { callee: vec!["Point".into()], arguments: vec![integer(3), integer(4)] },
+            span: span(),
+        };
+        let member = Expression {
+            kind: ExpressionKind::Member {
+                object: Box::new(point),
+                name: "y".into(),
+            },
+            span: span(),
+        };
+        assert_eq!(interpreter.evaluate(&member), Ok(Value::Integer(4)));
+    }
+
+    #[test]
     fn interpreter_rejects_division_by_zero() {
         let mut interpreter = Interpreter::new();
 
