@@ -183,6 +183,36 @@ mod tests {
     }
 
     #[test]
+    fn parse_equality_without_assignment() {
+        let program = parse("var result = 10 == 10;").unwrap();
+        let StatementKind::VariableDeclaration { initializer: Some(expression), .. } = &program.statements[0].kind else {
+            panic!("Expected variable declaration");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::Binary { operator: BinaryOperator::Equal, .. }));
+    }
+
+    #[test]
+    fn parse_null_literal() {
+        let program = parse("var value = null;").unwrap();
+        let StatementKind::VariableDeclaration { initializer: Some(expression), .. } = &program.statements[0].kind else {
+            panic!("Expected variable declaration");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::Literal(Literal::Null)));
+    }
+
+    #[test]
+    fn parse_bitwise_precedence() {
+        let program = parse("var value = 1 | 2 & 3;").unwrap();
+        let StatementKind::VariableDeclaration { initializer: Some(expression), .. } = &program.statements[0].kind else {
+            panic!("Expected variable declaration");
+        };
+        let ExpressionKind::Binary { operator: BinaryOperator::BitOr, right, .. } = &expression.kind else {
+            panic!("Expected bitwise OR at the root");
+        };
+        assert!(matches!(right.kind, ExpressionKind::Binary { operator: BinaryOperator::BitAnd, .. }));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
