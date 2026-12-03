@@ -44,8 +44,28 @@ impl fmt::Display for Value {
             Self::String(value) => write!(formatter, "{value}"),
             Self::Character(value) => write!(formatter, "{value}"),
             Self::Null => write!(formatter, "null"),
-            Self::Struct { name, fields } => write!(formatter, "{name} {fields:?}"),
-            Self::Array(values) => write!(formatter, "{values:?}"),
+            Self::Struct { name, fields } => {
+                write!(formatter, "{name} {{")?;
+                let mut names = fields.keys().collect::<Vec<_>>();
+                names.sort();
+                for (index, field) in names.iter().enumerate() {
+                    if index > 0 {
+                        write!(formatter, ", ")?;
+                    }
+                    write!(formatter, "{field}: {}", fields[*field])?;
+                }
+                write!(formatter, "}}")
+            }
+            Self::Array(values) => {
+                write!(formatter, "[")?;
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        write!(formatter, ", ")?;
+                    }
+                    write!(formatter, "{value}")?;
+                }
+                write!(formatter, "]")
+            }
         }
     }
 }
