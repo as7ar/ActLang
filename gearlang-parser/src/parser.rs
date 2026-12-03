@@ -428,7 +428,7 @@ impl<'a> Parser<'a> {
             }),
 
             TokenKind::PlusPlus | TokenKind::MinusMinus => {
-                let operator = if matches!(token.kind, TokenKind::PlusPlus) {
+                let operator = if matches!(&self.tokens[self.current - 1].kind, TokenKind::PlusPlus) {
                     BinaryOperator::Add
                 } else {
                     BinaryOperator::Subtract
@@ -575,7 +575,7 @@ impl<'a> Parser<'a> {
     }
 
     fn current_compound_operator(&self) -> Option<BinaryOperator> {
-        Some(match self.peek()?.kind {
+        Some(match &self.peek()?.kind {
             TokenKind::PlusEqual => BinaryOperator::Add,
             TokenKind::MinusEqual => BinaryOperator::Subtract,
             TokenKind::StarEqual => BinaryOperator::Multiply,
