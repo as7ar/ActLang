@@ -336,24 +336,9 @@ impl Interpreter {
                 };
 
                 if let Some(ty) = ty {
-                    let valid = match (ty, &value) {
-                        (_, Value::Null) => true,
-                        (TypeName::Int, Value::Integer(_)) => true,
-                        (TypeName::Float, Value::Float(_)) => true,
-                        (TypeName::Bool, Value::Boolean(_)) => true,
-                        (TypeName::String, Value::String(_)) => true,
-                        (TypeName::Char, Value::Character(_)) => true,
-                        _ => false,
-                    };
-                    if !valid {
+                    if !Self::matches_type(ty, &value) {
                         return Err(RuntimeError::new(
-                            format!("Expected '{}' but received '{}'", match ty {
-                                TypeName::Int => "int",
-                                TypeName::Float => "float",
-                                TypeName::Bool => "bool",
-                                TypeName::String => "string",
-                                TypeName::Char => "char",
-                            }, value.type_name()),
+                            format!("Expected '{}' but received '{}'", Self::type_name(ty), value.type_name()),
                             statement.span,
                         ));
                     }
@@ -472,11 +457,20 @@ impl Interpreter {
     }
 
     fn matches_type(ty: &TypeName, value: &Value) -> bool {
-        matches!((ty, value), (_, Value::Null) | (TypeName::Int, Value::Integer(_)) | (TypeName::Float, Value::Float(_)) | (TypeName::Bool, Value::Boolean(_)) | (TypeName::String, Value::String(_)) | (TypeName::Char, Value::Character(_)))
+        match (ty, value) {
+            (_, Value::Null) => true,
+            (TypeName::Int, Value::Integer(_)) => true,
+            (TypeName::Float, Value::Float(_)) => true,
+            (TypeName::Bool, Value::Boolean(_)) => true,
+            (TypeName::String, Value::String(_)) => true,
+            (TypeName::Char, Value::Character(_)) => true,
+            (TypeName::Custom(expected), Value::Struct { name, .. }) => expected == name,
+            _ => false,
+        }
     }
 
     fn type_name(ty: &TypeName) -> &'static str {
-        match ty { TypeName::Int => "int", TypeName::Float => "float", TypeName::Bool => "bool", TypeName::String => "string", TypeName::Char => "char" }
+        match ty { TypeName::Int => "int", TypeName::Float => "float", TypeName::Bool => "bool", TypeName::String => "string", TypeName::Char => "char", TypeName::Custom(name) => name }
     }
 
     fn values_equal(&self, left: &Value, right: &Value) -> bool {
