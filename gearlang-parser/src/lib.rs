@@ -260,6 +260,15 @@ mod tests {
     }
 
     #[test]
+    fn parse_struct_field_assignment() {
+        let program = parse("player.name = \"gear\";").unwrap();
+        let StatementKind::Expression(expression) = &program.statements[0].kind else {
+            panic!("Expected field assignment");
+        };
+        assert!(matches!(expression.kind, ExpressionKind::MemberAssignment { .. }));
+    }
+
+    #[test]
     fn parse_invalid_declaration() {
         assert!(parse("var = 10;").is_err());
     }
