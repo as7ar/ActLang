@@ -1,0 +1,5 @@
+import ./modules/math;
+
+var result = math.add(10, 20);
+
+stdlib.println(result);

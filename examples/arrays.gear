@@ -1,0 +1,9 @@
+var numbers = [10, 20, 30, 40, 50];
+
+stdlib.println(numbers[0]);
+stdlib.println(numbers[2]);
+stdlib.println(numbers[4]);
+
+for number in numbers {
+    stdlib.println(number);
+}

@@ -1,0 +1,6 @@
+import ./math;
+
+stdlib.println(math.add(10, 20));
+stdlib.println(math.subtract(20, 10));
+stdlib.println(math.multiply(5, 5));
+stdlib.println(math.divide(100, 5));

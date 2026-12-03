@@ -1,0 +1,12 @@
+fn describe(value) {
+    switch value {
+        1 -> stdlib.println("One"),
+        2 -> stdlib.println("Two"),
+        3 -> stdlib.println("Three"),
+        _ -> stdlib.println("Unknown")
+    }
+}
+
+describe(1);
+describe(2);
+describe(10);

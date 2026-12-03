@@ -64,7 +64,7 @@ impl<'a> Parser<'a> {
         }
 
         if self.match_token(&TokenKind::Match) {
-            return self.parse_match_statement();
+            return self.parse_switch_statement();
         }
 
         if self.match_token(&TokenKind::While) {
@@ -199,24 +199,26 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_match_statement(&mut self) -> Result<Statement, ParserError> {
+    fn parse_switch_statement(&mut self) -> Result<Statement, ParserError> {
         let start = self.previous_span();
-
         let value = self.parse_expression(0)?;
 
         self.consume(
             &TokenKind::LeftBrace,
-            "Expected '{' after match expression",
+            "Expected '{' after switch expression",
         )?;
 
         let mut arms = Vec::new();
 
         while !self.check(&TokenKind::RightBrace) {
             if self.is_at_end() {
-                return Err(self.error("Expected '}' after match arms"));
+                return Err(self.error("Expected '}' after switch arms"));
             }
 
-            let pattern = if self.check(&TokenKind::Identifier("_".into())) {
+            let pattern = if matches!(
+            self.peek().map(|token| &token.kind),
+            Some(TokenKind::Identifier(name)) if name == "_"
+        ) {
                 self.advance();
                 None
             } else {
@@ -225,10 +227,26 @@ impl<'a> Parser<'a> {
 
             self.consume(
                 &TokenKind::FatArrow,
-                "Expected '=>' after match pattern",
+                "Expected '->' after switch pattern",
             )?;
 
-            let body = self.parse_required_block()?;
+            let body = if self.check(&TokenKind::LeftBrace) {
+                self.advance();
+                self.parse_block_statement()?
+            } else {
+                let expression = self.parse_expression(0)?;
+
+                let end = if self.match_token(&TokenKind::Semicolon) {
+                    self.previous_span()
+                } else {
+                    expression.span
+                };
+
+                Statement {
+                    kind: StatementKind::Expression(expression),
+                    span: end,
+                }
+            };
 
             arms.push(MatchArm { pattern, body });
 
@@ -238,7 +256,7 @@ impl<'a> Parser<'a> {
         }
 
         let end = self
-            .consume(&TokenKind::RightBrace, "Expected '}' after match arms")?
+            .consume(&TokenKind::RightBrace, "Expected '}' after switch arms")?
             .span;
 
         Ok(Statement {
@@ -586,7 +604,20 @@ impl<'a> Parser<'a> {
             }),
 
             TokenKind::Identifier(name) => {
-                if self.check(&TokenKind::LeftBrace) {
+                let is_struct_literal = self.check(&TokenKind::LeftBrace)
+                    && matches!(
+                        self.tokens.get(self.current + 1).map(|token| &token.kind),
+                        Some(TokenKind::RightBrace)
+                    )
+                    || self.check(&TokenKind::LeftBrace)
+                    && matches!(
+                    (
+                        self.tokens.get(self.current + 1).map(|token| &token.kind),
+                        self.tokens.get(self.current + 2).map(|token| &token.kind),
+                    ), (Some(TokenKind::Identifier(_)), Some(TokenKind::Colon))
+                );
+
+                if is_struct_literal {
                     return self.parse_struct_literal(name, token.span);
                 }
 
