@@ -145,13 +145,13 @@ The standard library exposes desktop automation modules directly:
 | `keyboard` | `type_text(text)`, `press(key)`, `release(key)`, `click(key)` |
 | `mouse` | `move_to(x, y)`, `move_by(x, y)`, `click(button)`, `press(button)`, `release(button)`, `scroll(amount)`, `scroll_horizontal(amount)` |
 | `screen` | `count()`, `displays()`, `primary()`, `width()`, `height()` |
-| `os` | `open(application)`, `focus_title(title)`, `focus_process(pid)` |
+| `os` | `open(application)`, `focus(value)`, `focus_title(title)`, `focus_process(pid)` |
 
 Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
 
 `screen.displays()` returns an array of `Display` values. Each value provides `id`, `name`, `x`, `y`, `width`, `height`, `scale_factor`, `refresh_rate`, and `is_primary` fields. `screen.width()` and `screen.height()` refer to the primary display.
 
-`os.open(application)` launches an application by its desktop application ID or executable name. `os.focus_title(title)` activates a window whose title contains the given text. `os.focus_process(pid)` activates a window belonging to the given process ID. Focus functions return `true` when the activation request succeeds and raise a runtime error when the target cannot be found or activated.
+`os.open(application)` launches an application by its desktop application ID or executable name. On GNOME, `os.open("texteditor")` is an alias for GNOME Text Editor. `os.focus(value)` accepts either a window-title string or an integer process ID. The explicit `os.focus_title(title)` and `os.focus_process(pid)` variants are also available. Focus functions return `true` when the activation request succeeds and raise a runtime error when the target cannot be found or activated.
 
 ```actlang
 os.open("texteditor");
