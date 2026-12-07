@@ -60,12 +60,14 @@ fn focus_window(predicate: impl Fn(&str, u32) -> bool) -> Result<(), RuntimeErro
 
     let windows = String::from_utf8_lossy(&output.stdout);
     for line in windows.lines() {
-        let mut fields = line.splitn(5, char::is_whitespace).filter(|field| !field.is_empty());
-        let Some(window_id) = fields.next() else { continue };
-        let Some(_) = fields.next() else { continue };
-        let Some(pid) = fields.next().and_then(|value| value.parse::<u32>().ok()) else { continue };
-        let Some(_) = fields.next() else { continue };
-        let title = fields.next().unwrap_or_default();
+        let fields: Vec<_> = line.split_whitespace().collect();
+        if fields.len() < 5 {
+            continue;
+        }
+
+        let window_id = fields[0];
+        let Some(pid) = fields[2].parse::<u32>().ok() else { continue };
+        let title = fields[4..].join(" ");
 
         if predicate(title, pid) {
             let status = Command::new("wmctrl")
