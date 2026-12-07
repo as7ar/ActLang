@@ -11,8 +11,13 @@ fn command_error(operation: &str, error: impl std::fmt::Display) -> RuntimeError
 fn launch(application: &str) -> Result<(), RuntimeError> {
     #[cfg(target_os = "linux")]
     {
+        let desktop_id = match application {
+            "texteditor" => "org.gnome.TextEditor",
+            _ => application,
+        };
+
         let desktop_launch = Command::new("gtk-launch")
-            .arg(application)
+            .arg(desktop_id)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
@@ -36,7 +41,10 @@ fn launch(application: &str) -> Result<(), RuntimeError> {
     };
 
     #[cfg(target_os = "linux")]
-    let mut command = Command::new(application);
+    let mut command = Command::new(match application {
+        "texteditor" => "gnome-text-editor",
+        _ => application,
+    });
 
     command
         .stdin(Stdio::null())
@@ -165,6 +173,34 @@ pub fn register(interpreter: &mut Interpreter) {
     interpreter.register_function(vec!["os".into(), "open".into()], |arguments| {
         let application = expect_string(arguments, 0, "application")?;
         launch(application)?;
+        Ok(Value::Boolean(true))
+    });
+
+    interpreter.register_function(vec!["os".into(), "focus".into()], |arguments| {
+        match arguments.first() {
+            Some(Value::String(title)) => {
+                #[cfg(target_os = "linux")]
+                focus_window(|window_title, _| window_title.to_lowercase().contains(&title.to_lowercase()))?;
+
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                focus_window(title, false)?;
+            }
+            Some(Value::Integer(value)) => {
+                let pid = u32::try_from(*value)
+                    .map_err(|_| runtime_error("'pid' must be a positive process ID"))?;
+
+                #[cfg(target_os = "linux")]
+                focus_window(|_, window_pid| window_pid == pid)?;
+
+                #[cfg(target_os = "windows")]
+                focus_window(&pid.to_string(), true)?;
+
+                #[cfg(target_os = "macos")]
+                focus_window(&pid.to_string(), true)?;
+            }
+            _ => return Err(runtime_error("'os.focus' expects a window title or process ID")),
+        }
+
         Ok(Value::Boolean(true))
     });
 
