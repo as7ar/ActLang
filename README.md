@@ -159,6 +159,8 @@ The standard library exposes desktop automation modules directly:
 | `json` | `parse(source)`, `stringify(value)`, `pretty(value)` |
 | `array` | `len`, `is_empty`, `contains`, `first`, `last`, `get` |
 
+`mouse.drag_to(x, y)` holds the left button and drags from the current pointer position. `mouse.drag(start_x, start_y, end_x, end_y)` moves to the starting coordinate, holds the left button, and drags to the ending coordinate.
+
 Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
 
 `screen.displays()` returns an array of `Display` values. Each value provides `id`, `name`, `x`, `y`, `width`, `height`, `scale_factor`, `refresh_rate`, and `is_primary` fields. `screen.width()` and `screen.height()` refer to the primary display.
