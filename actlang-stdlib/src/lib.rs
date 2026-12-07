@@ -1,3 +1,4 @@
+pub mod array;
 pub mod env;
 pub mod fs;
 pub mod io;
@@ -45,6 +46,7 @@ pub fn register(interpreter: &mut Interpreter) {
         Ok(Value::Null)
     });
 
+    array::register(interpreter);
     env::register(interpreter);
     fs::register(interpreter);
     io::register(interpreter);
