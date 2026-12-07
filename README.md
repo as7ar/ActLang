@@ -1,4 +1,3 @@
-
 # ActLang
 
 ActLang is a lightweight interpreted programming language written in Rust, designed for desktop automation.
@@ -146,12 +145,19 @@ The standard library exposes desktop automation modules directly:
 | `keyboard` | `type_text(text)`, `press(key)`, `release(key)`, `click(key)` |
 | `mouse` | `move_to(x, y)`, `move_by(x, y)`, `click(button)`, `press(button)`, `release(button)`, `scroll(amount)`, `scroll_horizontal(amount)` |
 | `screen` | `count()`, `displays()`, `primary()`, `width()`, `height()` |
+| `os` | `open(application)`, `focus_title(title)`, `focus_process(pid)` |
 
 Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
 
 `screen.displays()` returns an array of `Display` values. Each value provides `id`, `name`, `x`, `y`, `width`, `height`, `scale_factor`, `refresh_rate`, and `is_primary` fields. `screen.width()` and `screen.height()` refer to the primary display.
 
+`os.open(application)` launches an application by its desktop application ID or executable name. `os.focus_title(title)` activates a window whose title contains the given text. `os.focus_process(pid)` activates a window belonging to the given process ID. Focus functions return `true` when the activation request succeeds and raise a runtime error when the target cannot be found or activated.
+
 ```actlang
+os.open("texteditor");
+os.focus_title("Untitled Document");
+os.focus_process(12345);
+
 keyboard.type_text("Hello from ActLang");
 keyboard.press("ctrl");
 keyboard.click("a");
@@ -165,6 +171,8 @@ var width = screen.width();
 var height = screen.height();
 stdlib.println("Display: ", width, "x", height);
 ```
+
+Window activation depends on the host desktop environment. On Linux, install `wmctrl`; it can only control windows exposed through X11/XWayland, not native Wayland windows. macOS may require Accessibility permission, and Windows may deny focus requests when the target process is elevated.
 
 Input simulation depends on the host desktop environment and its permissions. Linux Wayland support is experimental and may require compositor or portal permissions.
 
@@ -206,6 +214,7 @@ cargo build --workspace
 ## Roadmap
 
 - [x] Initial desktop automation APIs (keyboard, mouse, screen)
+- [x] OS application launch and window activation
 - [ ] Expand standard library
 - [ ] Windows support
 - [ ] Runtime performance improvements
