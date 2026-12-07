@@ -157,6 +157,7 @@ The standard library exposes desktop automation modules directly:
 | `random` | `int(min, max)`, `float()`, `bool()` |
 | `io` | `read_line()`, `write(...)`, `eprintln(...)` |
 | `json` | `parse(source)`, `stringify(value)`, `pretty(value)` |
+| `array` | `len`, `is_empty`, `contains`, `first`, `last`, `get` |
 
 Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
 
