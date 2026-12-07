@@ -14,5 +14,5 @@ for value in [10, 20, 30, 40, 50] {
         break;
     }
 
-    stdlib.print(value);
+    stdlib.println(value);
 }

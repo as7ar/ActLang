@@ -1,3 +1,8 @@
+pub mod mouse;
+pub mod keyboard;
+mod screen;
+mod shell;
+
 use actlang_runtime::{Interpreter, RuntimeError, Value};
 
 pub fn register(interpreter: &mut Interpreter) {
