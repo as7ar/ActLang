@@ -1,6 +1,7 @@
 pub mod env;
 pub mod fs;
 pub mod io;
+pub mod json;
 pub mod keyboard;
 pub mod math;
 pub mod mouse;
@@ -47,6 +48,7 @@ pub fn register(interpreter: &mut Interpreter) {
     env::register(interpreter);
     fs::register(interpreter);
     io::register(interpreter);
+    json::register(interpreter);
     keyboard::register(interpreter);
     math::register(interpreter);
     mouse::register(interpreter);
