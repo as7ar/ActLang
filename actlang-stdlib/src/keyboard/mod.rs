@@ -1,7 +1,7 @@
 mod keys;
 
 use std::{cell::RefCell, rc::Rc};
-use enigo::{Direction, Enigo, Keyboard, Settings};
+use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use actlang_runtime::{Interpreter, RuntimeError, Value};
 use crate::{expect_string, runtime_error};
 
@@ -39,8 +39,48 @@ pub fn register(interpreter: &mut Interpreter) {
         with_enigo(&shared, |enigo| enigo.key(key, Direction::Release))
     });
 
+    let shared = state.clone();
     interpreter.register_function(vec!["keyboard".into(), "click".into()], move |args| {
         let key = keys::from_name(expect_string(args, 0, "key")?)?;
-        with_enigo(&state, |enigo| enigo.key(key, Direction::Click))
+        with_enigo(&shared, |enigo| enigo.key(key, Direction::Click))
+    });
+
+    interpreter.register_function(vec!["keyboard".into(), "hotkey".into()], move |args| {
+        let Some(Value::Array(values)) = args.first() else {
+            return Err(runtime_error("'keys' must be an array of key names"));
+        };
+        if values.is_empty() {
+            return Err(runtime_error("'keys' must contain at least one key"));
+        }
+        let keys = values.iter().map(|value| match value {
+            Value::String(name) => keys::from_name(name),
+            _ => Err(runtime_error("'keys' must contain only strings")),
+        }).collect::<Result<Vec<Key>, RuntimeError>>()?;
+
+        with_enigo(&state, |enigo| {
+            let mut pressed = Vec::with_capacity(keys.len());
+            for key in keys.iter().copied() {
+                if let Err(error) = enigo.key(key, Direction::Press) {
+                    for pressed_key in pressed.iter().rev().copied() {
+                        let _ = enigo.key(pressed_key, Direction::Release);
+                    }
+                    return Err(error);
+                }
+                pressed.push(key);
+            }
+
+            let mut first_error = None;
+            for key in pressed.into_iter().rev() {
+                if let Err(error) = enigo.key(key, Direction::Release) {
+                    if first_error.is_none() {
+                        first_error = Some(error);
+                    }
+                }
+            }
+            match first_error {
+                Some(error) => Err(error),
+                None => Ok(()),
+            }
+        })
     });
 }

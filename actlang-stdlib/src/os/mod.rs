@@ -1,9 +1,10 @@
 mod focus;
 mod launch;
 
+use std::{thread, time::{Duration, Instant}};
 use actlang_runtime::{Interpreter, Value};
 use crate::{expect_integer, expect_string, runtime_error};
-use self::{focus::focus_window, launch::launch};
+use self::{focus::{focus_window, window_exists}, launch::launch};
 
 pub fn register(interpreter: &mut Interpreter) {
     interpreter.register_function(vec!["os".into(), "open".into()], |arguments| {
@@ -48,5 +49,26 @@ pub fn register(interpreter: &mut Interpreter) {
         #[cfg(any(target_os = "windows", target_os = "macos"))]
         focus_window(&pid.to_string(), true)?;
         Ok(Value::Boolean(true))
+    });
+
+    interpreter.register_function(vec!["os".into(), "wait_for_window".into()], |arguments| {
+        let title = expect_string(arguments, 0, "title")?;
+        let timeout_ms = u64::try_from(expect_integer(arguments, 1, "timeout_ms")?)
+            .map_err(|_| runtime_error("'timeout_ms' cannot be negative"))?;
+        let timeout = Duration::from_millis(timeout_ms);
+        let started = Instant::now();
+
+        loop {
+            if window_exists(title)? {
+                return Ok(Value::Boolean(true));
+            }
+
+            let elapsed = started.elapsed();
+            if elapsed >= timeout {
+                return Ok(Value::Boolean(false));
+            }
+
+            thread::sleep(Duration::from_millis(50).min(timeout - elapsed));
+        }
     });
 }

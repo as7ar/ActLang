@@ -46,6 +46,17 @@ pub fn register(interpreter: &mut Interpreter) {
     });
 
     let shared = state.clone();
+    interpreter.register_function(vec!["mouse".into(), "click_at".into()], move |args| {
+        let x = i32::try_from(expect_integer(args, 0, "x")?).map_err(|_| runtime_error("'x' is outside the supported coordinate range"))?;
+        let y = i32::try_from(expect_integer(args, 1, "y")?).map_err(|_| runtime_error("'y' is outside the supported coordinate range"))?;
+        let button = buttons::from_name(expect_string(args, 2, "button")?)?;
+        with_enigo(&shared, |enigo| {
+            enigo.move_mouse(x, y, Coordinate::Abs)?;
+            enigo.button(button, Direction::Click)
+        })
+    });
+
+    let shared = state.clone();
     interpreter.register_function(vec!["mouse".into(), "press".into()], move |args| {
         let button = buttons::from_name(expect_string(args, 0, "button")?)?;
         with_enigo(&shared, |enigo| enigo.button(button, Direction::Press))

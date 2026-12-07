@@ -138,14 +138,15 @@ If it is not configured, ActLang uses the platform's standard cache directory wh
 
 ## Desktop Automation
 
-The standard library exposes desktop automation modules directly:
+ActLang is designed around real desktop tasks: reading and writing clipboard text, launching and waiting for applications, typing shortcuts, and controlling the pointer.
 
 | Module | Functions |
 |---|---|
-| `keyboard` | `type_text(text)`, `press(key)`, `release(key)`, `click(key)` |
-| `mouse` | `move_to(x, y)`, `move_by(x, y)`, `click(button)`, `press(button)`, `release(button)`, `drag_to(x, y)`, `drag(start_x, start_y, end_x, end_y)`, `scroll(amount)`, `scroll_horizontal(amount)` |
+| `keyboard` | `type_text(text)`, `press(key)`, `release(key)`, `click(key)`, `hotkey(keys)` |
+| `mouse` | `move_to(x, y)`, `move_by(x, y)`, `click(button)`, `click_at(x, y, button)`, `press(button)`, `release(button)`, `drag_to(x, y)`, `drag(start_x, start_y, end_x, end_y)`, `scroll(amount)`, `scroll_horizontal(amount)` |
+| `clipboard` | `read_text()`, `write_text(text)`, `clear()` |
 | `screen` | `count()`, `displays()`, `primary()`, `width()`, `height()` |
-| `os` | `open(application)`, `focus(value)`, `focus_title(title)`, `focus_process(pid)` |
+| `os` | `open(application)`, `focus(value)`, `focus_title(title)`, `focus_process(pid)`, `wait_for_window(title, timeout_ms)` |
 | `timer` | `sleep(ms)`, `now()`, `elapsed(start)` |
 | `time` | `unix()`, `unix_ms()` |
 | `math` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `sin`, `cos`, `tan`, `ln`, `log10`, `min`, `max`, `pow`, `atan2`, `clamp`, `pi`, `e` |
@@ -159,7 +160,15 @@ The standard library exposes desktop automation modules directly:
 | `json` | `parse(source)`, `stringify(value)`, `pretty(value)` |
 | `array` | `len`, `is_empty`, `contains`, `first`, `last`, `get` |
 
+`keyboard.hotkey(keys)` presses the supplied key names together and releases them in reverse order. For example, `keyboard.hotkey(["ctrl", "shift", "esc"])` sends Ctrl+Shift+Esc.
+
+`mouse.click_at(x, y, button)` moves the pointer to an absolute screen coordinate and clicks the requested button.
+
 `mouse.drag_to(x, y)` holds the left button and drags from the current pointer position. `mouse.drag(start_x, start_y, end_x, end_y)` moves to the starting coordinate, holds the left button, and drags to the ending coordinate.
+
+`clipboard.read_text()` returns clipboard text, `clipboard.write_text(text)` replaces it, and `clipboard.clear()` empties it. Linux builds enable arboard's Wayland data-control backend; the compositor must support the corresponding data-control protocol. XWayland remains the fallback when available.
+
+`os.wait_for_window(title, timeout_ms)` checks for a matching window until it appears or the timeout expires. It returns `true` when found and `false` on timeout. This is useful between launching an application and focusing its window.
 
 Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
 
@@ -169,16 +178,15 @@ Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, ar
 
 ```actlang
 os.open("texteditor");
-os.focus_title("Untitled Document");
-os.focus_process(12345);
-
-keyboard.type_text("Hello from ActLang");
-keyboard.press("ctrl");
-keyboard.click("a");
-keyboard.release("ctrl");
+if os.wait_for_window("Text Editor", 5000) {
+    os.focus_title("Text Editor");
+    clipboard.write_text("Hello from ActLang");
+    keyboard.hotkey(["ctrl", "v"]);
+    keyboard.hotkey(["ctrl", "shift", "s"]);
+}
 
 mouse.move_to(500, 300);
-mouse.click("left");
+mouse.click_at(500, 300, "left");
 mouse.scroll(-3);
 
 var width = screen.width();

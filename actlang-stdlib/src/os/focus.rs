@@ -79,3 +79,40 @@ end tell"#)
         .map_err(|error| runtime_error(format!("Failed to execute AppleScript: {error}")))?;
     if status.success() { Ok(()) } else { Err(runtime_error("No matching window was found or macOS denied Accessibility access")) }
 }
+
+#[cfg(target_os = "linux")]
+pub(super) fn window_exists(title: &str) -> Result<bool, RuntimeError> {
+    let output = Command::new("wmctrl").arg("-l").output()
+        .map_err(|error| runtime_error(format!("Failed to execute wmctrl. Install wmctrl to inspect windows: {error}")))?;
+    if !output.status.success() {
+        return Err(runtime_error("wmctrl could not list windows"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).lines().any(|line| {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        fields.len() >= 4 && fields[3..].join(" ").to_lowercase().contains(&title.to_lowercase())
+    }))
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn window_exists(title: &str) -> Result<bool, RuntimeError> {
+    let script = r#"
+$selector = $args[0]
+$target = Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.IndexOf($selector, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -First 1
+if ($target) { exit 0 } else { exit 1 }
+"#;
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script, title])
+        .status().map_err(|error| runtime_error(format!("Failed to execute PowerShell: {error}")))?;
+    Ok(status.success())
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn window_exists(title: &str) -> Result<bool, RuntimeError> {
+    let script = r#"tell application "System Events" to get name of every window of every process"#;
+    let output = Command::new("osascript").args(["-e", script]).output()
+        .map_err(|error| runtime_error(format!("Failed to execute AppleScript: {error}")))?;
+    if !output.status.success() {
+        return Err(runtime_error("macOS denied window inspection. Grant Accessibility permission to ActLang"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_lowercase().contains(&title.to_lowercase()))
+}

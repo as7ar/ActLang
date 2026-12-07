@@ -1,4 +1,5 @@
 pub mod array;
+pub mod clipboard;
 pub mod env;
 pub mod fs;
 pub mod io;
@@ -47,6 +48,7 @@ pub fn register(interpreter: &mut Interpreter) {
     });
 
     array::register(interpreter);
+    clipboard::register(interpreter);
     env::register(interpreter);
     fs::register(interpreter);
     io::register(interpreter);
