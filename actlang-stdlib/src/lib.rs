@@ -1,5 +1,6 @@
 pub mod keyboard;
 pub mod mouse;
+pub mod os;
 pub mod screen;
 mod shell;
 
@@ -35,5 +36,6 @@ pub fn register(interpreter: &mut Interpreter) {
     });
     keyboard::register(interpreter);
     mouse::register(interpreter);
+    os::register(interpreter);
     screen::register(interpreter);
 }
