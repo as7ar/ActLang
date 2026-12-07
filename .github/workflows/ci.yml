@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Configure Git SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -70,6 +73,9 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
+      - name: Configure Git SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Checkout source
         uses: actions/checkout@v4
         with:
