@@ -1,0 +1,16 @@
+var primary = screen.primary();
+
+stdlib.println("Primary display: ", primary.name);
+stdlib.println("Position: ", primary.x, ", ", primary.y);
+stdlib.println("Resolution: ", primary.width, "x", primary.height);
+stdlib.println("Scale: ", primary.scale_factor);
+
+for display in screen.displays() {
+    stdlib.println(
+        display.name,
+        ": ",
+        display.width,
+        "x",
+        display.height
+    );
+}

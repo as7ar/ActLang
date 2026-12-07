@@ -1,0 +1,6 @@
+clipboard.write_text("Text copied by ActLang");
+
+var copied = clipboard.read_text();
+stdlib.println(copied);
+
+clipboard.clear();

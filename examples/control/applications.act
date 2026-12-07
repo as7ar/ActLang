@@ -1,0 +1,8 @@
+os.open("texteditor");
+
+if os.wait_for_window("Text Editor", 5000) {
+    os.focus_title("Text Editor");
+    stdlib.println("Text Editor is ready");
+} else {
+    stdlib.println("Timed out while waiting for Text Editor");
+}

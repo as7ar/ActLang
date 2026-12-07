@@ -1,0 +1,13 @@
+keyboard.type_text("ActLang desktop automation");
+
+keyboard.hotkey(["ctrl", "a"]);
+keyboard.hotkey(["ctrl", "c"]);
+keyboard.hotkey(["ctrl", "v"]);
+
+mouse.move_to(500, 300);
+mouse.click_at(500, 300, "left");
+mouse.click_at(700, 400, "right");
+
+mouse.drag(100, 100, 400, 300);
+mouse.scroll(-3);
+mouse.scroll_horizontal(2);

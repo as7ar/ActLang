@@ -59,6 +59,33 @@ cargo run -p actlang -- path/to/file.act
 
 ActLang source files use the `.act` extension.
 
+## Examples
+
+Examples are grouped by purpose:
+
+| Path | Description |
+|---|---|
+| `examples/hello.act` | Minimal program |
+| `examples/variables.act` | Variables and constants |
+| `examples/operators.act` | Operators |
+| `examples/conditions.act` | Conditional statements |
+| `examples/loops.act` | Loops, break, and continue |
+| `examples/switch.act` | Switch statements |
+| `examples/functions.act` | Functions and recursion |
+| `examples/arrays.act` | Arrays |
+| `examples/structs.act` | Structs |
+| `examples/import.act` | Local module imports |
+| `examples/modules/` | Multi-file module example |
+| `examples/control/` | Desktop automation examples |
+
+Run a desktop automation example:
+
+```bash
+cargo run -p actlang -- examples/control/desktop.act
+```
+
+Desktop automation examples interact with the real desktop. They can launch applications, send keyboard and mouse input, and modify the clipboard.
+
 ## Language Overview
 
 ### Variables
@@ -175,44 +202,6 @@ Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, ar
 `screen.displays()` returns an array of `Display` values. Each value provides `id`, `name`, `x`, `y`, `width`, `height`, `scale_factor`, `refresh_rate`, and `is_primary` fields. `screen.width()` and `screen.height()` refer to the primary display.
 
 `os.open(application)` launches an application by its desktop application ID or executable name. On GNOME, `os.open("texteditor")` is an alias for GNOME Text Editor. `os.focus(value)` accepts either a window-title string or an integer process ID. The explicit `os.focus_title(title)` and `os.focus_process(pid)` variants are also available. Focus functions return `true` when the activation request succeeds and raise a runtime error when the target cannot be found or activated.
-
-```actlang
-os.open("texteditor");
-if os.wait_for_window("Text Editor", 5000) {
-    os.focus_title("Text Editor");
-    clipboard.write_text("Hello from ActLang");
-    keyboard.hotkey(["ctrl", "v"]);
-    keyboard.hotkey(["ctrl", "shift", "s"]);
-}
-
-mouse.move_to(500, 300);
-mouse.click_at(500, 300, "left");
-mouse.scroll(-3);
-
-var width = screen.width();
-var height = screen.height();
-stdlib.println("Display: ", width, "x", height);
-```
-
-The general-purpose standard library also includes filesystem access, path utilities, environment variables, process execution, random values, string helpers, mathematical functions, standard input/output, wall-clock time, and monotonic timers.
-
-```actlang
-timer.sleep(500);
-var started = timer.now();
-var output = process.run("echo", ["Hello"]);
-stdlib.println(output.stdout);
-stdlib.println("Elapsed: ", timer.elapsed(started), " ms");
-
-fs.write("notes.txt", "ActLang");
-stdlib.println(fs.read("notes.txt"));
-stdlib.println(path.join(env.current_dir(), "notes.txt"));
-stdlib.println(math.sqrt(81));
-stdlib.println(string.upper("hello"));
-stdlib.println(random.int(1, 10));
-
-var data = json.parse("{\"enabled\":true}");
-stdlib.println(json.stringify(data));
-```
 
 Window activation depends on the host desktop environment. On Linux, install `wmctrl`; it can only control windows exposed through X11/XWayland, not native Wayland windows. macOS may require Accessibility permission, and Windows may deny focus requests when the target process is elevated.
 
