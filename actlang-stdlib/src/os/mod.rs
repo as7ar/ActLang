@@ -77,7 +77,7 @@ fn focus_window(predicate: impl Fn(&str, u32) -> bool) -> Result<(), RuntimeErro
         let Some(pid) = fields[2].parse::<u32>().ok() else { continue };
         let title = fields[4..].join(" ");
 
-        if predicate(title, pid) {
+        if predicate(&title, pid) {
             let status = Command::new("wmctrl")
                 .args(["-ia", window_id])
                 .status()
