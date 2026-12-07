@@ -1,3 +1,9 @@
+use actlang_core::Span;
+use actlang_lexer::Lexer;
+use actlang_parser::{
+    BinaryOperator, Expression, ExpressionKind, FunctionParameter, Literal, Program, Statement,
+    StatementKind, StructField, TypeName, UnaryOperator,
+};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, hash_map::DefaultHasher},
@@ -6,12 +12,6 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     rc::Rc,
-};
-use actlang_lexer::Lexer;
-use actlang_core::Span;
-use actlang_parser::{
-    BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    UnaryOperator, TypeName, FunctionParameter, StructField,
 };
 
 use crate::{Environment, EnvironmentError, EnvironmentRef, Value};
@@ -100,10 +100,19 @@ impl Interpreter {
         self.functions.insert(path, Rc::new(function));
     }
 
-
     pub fn interpret_file(&mut self, path: impl AsRef<Path>) -> Result<(), RuntimeError> {
-        let path = fs::canonicalize(path.as_ref()).map_err(|error| RuntimeError::new(format!("Failed to resolve source file: {error}"), Span::new(0, 0)))?;
-        let source = fs::read_to_string(&path).map_err(|error| RuntimeError::new(format!("Failed to read '{}': {error}", path.display()), Span::new(0, 0)))?;
+        let path = fs::canonicalize(path.as_ref()).map_err(|error| {
+            RuntimeError::new(
+                format!("Failed to resolve source file: {error}"),
+                Span::new(0, 0),
+            )
+        })?;
+        let source = fs::read_to_string(&path).map_err(|error| {
+            RuntimeError::new(
+                format!("Failed to read '{}': {error}", path.display()),
+                Span::new(0, 0),
+            )
+        })?;
         let program = Self::parse_source(&source)?;
         let previous = self.current_file.replace(path);
         let result = self.interpret(&program);
@@ -112,17 +121,38 @@ impl Interpreter {
     }
 
     fn parse_source(source: &str) -> Result<Program, RuntimeError> {
-        let tokens = Lexer::tokenize(source).into_iter().map(|token| token.map_err(|span| RuntimeError::new("Lexical error in imported module", span))).collect::<Result<Vec<_>, _>>()?;
-        actlang_parser::Parser::parse(&tokens).map_err(|error| RuntimeError::new(error.message, error.span))
+        let tokens = Lexer::tokenize(source)
+            .into_iter()
+            .map(|token| {
+                token.map_err(|span| RuntimeError::new("Lexical error in imported module", span))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        actlang_parser::Parser::parse(&tokens)
+            .map_err(|error| RuntimeError::new(error.message, error.span))
     }
 
     pub fn interpret(&mut self, program: &Program) -> Result<(), RuntimeError> {
         for statement in &program.statements {
             match self.execute_statement(statement)? {
                 ControlFlow::Normal => {}
-                ControlFlow::Break => return Err(RuntimeError::new("break used outside a loop", statement.span)),
-                ControlFlow::Continue => return Err(RuntimeError::new("continue used outside a loop", statement.span)),
-                ControlFlow::Return(_) => return Err(RuntimeError::new("return used outside a function", statement.span)),
+                ControlFlow::Break => {
+                    return Err(RuntimeError::new(
+                        "break used outside a loop",
+                        statement.span,
+                    ));
+                }
+                ControlFlow::Continue => {
+                    return Err(RuntimeError::new(
+                        "continue used outside a loop",
+                        statement.span,
+                    ));
+                }
+                ControlFlow::Return(_) => {
+                    return Err(RuntimeError::new(
+                        "return used outside a function",
+                        statement.span,
+                    ));
+                }
             }
         }
 
@@ -166,7 +196,10 @@ impl Interpreter {
                     UnaryOperator::Not => Ok(Value::Boolean(!value.is_truthy())),
                     UnaryOperator::BitNot => match value {
                         Value::Integer(value) => Ok(Value::Integer(!value)),
-                        _ => Err(RuntimeError::new("Unary '~' requires an integer", expression.span.clone())),
+                        _ => Err(RuntimeError::new(
+                            "Unary '~' requires an integer",
+                            expression.span.clone(),
+                        )),
                     },
                 }
             }
@@ -193,12 +226,18 @@ impl Interpreter {
 
             ExpressionKind::Assignment { name, value } => {
                 let value = self.evaluate(value)?;
-                self.environment.borrow_mut().assign(name, value.clone())
+                self.environment
+                    .borrow_mut()
+                    .assign(name, value.clone())
                     .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
                 Ok(value)
             }
 
-            ExpressionKind::MemberAssignment { object, name, value } => {
+            ExpressionKind::MemberAssignment {
+                object,
+                name,
+                value,
+            } => {
                 let value = self.evaluate(value)?;
                 let target = Expression {
                     kind: ExpressionKind::Member {
@@ -211,7 +250,11 @@ impl Interpreter {
                 Ok(value)
             }
 
-            ExpressionKind::IndexAssignment { object, index, value } => {
+            ExpressionKind::IndexAssignment {
+                object,
+                index,
+                value,
+            } => {
                 let value = self.evaluate(value)?;
                 let target = Expression {
                     kind: ExpressionKind::Index {
@@ -235,9 +278,8 @@ impl Interpreter {
                 let mut values = HashMap::new();
 
                 for (field_name, field_expression) in fields {
-                    let Some(definition) = definitions
-                        .iter()
-                        .find(|field| field.name == *field_name)
+                    let Some(definition) =
+                        definitions.iter().find(|field| field.name == *field_name)
                     else {
                         return Err(RuntimeError::new(
                             format!("Unknown struct field: {field_name}"),
@@ -286,7 +328,9 @@ impl Interpreter {
 
             ExpressionKind::Array(values) => {
                 let mut evaluated = Vec::with_capacity(values.len());
-                for value in values { evaluated.push(self.evaluate(value)?); }
+                for value in values {
+                    evaluated.push(self.evaluate(value)?);
+                }
                 Ok(Value::Array(evaluated))
             }
 
@@ -294,21 +338,42 @@ impl Interpreter {
                 let object = self.evaluate(object)?;
                 let index = self.evaluate(index)?;
                 let Value::Integer(index) = index else {
-                    return Err(RuntimeError::new("Array index must be an integer", expression.span));
+                    return Err(RuntimeError::new(
+                        "Array index must be an integer",
+                        expression.span,
+                    ));
                 };
-                let index = usize::try_from(index).map_err(|_| RuntimeError::new("Array index cannot be negative", expression.span))?;
+                let index = usize::try_from(index).map_err(|_| {
+                    RuntimeError::new("Array index cannot be negative", expression.span)
+                })?;
                 match object {
-                    Value::Array(values) => values.get(index).cloned().ok_or_else(|| RuntimeError::new("Array index out of bounds", expression.span)),
-                    Value::String(value) => value.chars().nth(index).map(Value::Character).ok_or_else(|| RuntimeError::new("String index out of bounds", expression.span)),
-                    _ => Err(RuntimeError::new("Indexing requires an array or string", expression.span)),
+                    Value::Array(values) => values.get(index).cloned().ok_or_else(|| {
+                        RuntimeError::new("Array index out of bounds", expression.span)
+                    }),
+                    Value::String(value) => value
+                        .chars()
+                        .nth(index)
+                        .map(Value::Character)
+                        .ok_or_else(|| {
+                            RuntimeError::new("String index out of bounds", expression.span)
+                        }),
+                    _ => Err(RuntimeError::new(
+                        "Indexing requires an array or string",
+                        expression.span,
+                    )),
                 }
             }
 
             ExpressionKind::Member { object, name } => {
                 let object = self.evaluate(object)?;
                 match object {
-                    Value::Struct { fields, .. } => fields.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("Unknown struct field: {name}"), expression.span)),
-                    _ => Err(RuntimeError::new("Member access requires a struct value", expression.span)),
+                    Value::Struct { fields, .. } => fields.get(name).cloned().ok_or_else(|| {
+                        RuntimeError::new(format!("Unknown struct field: {name}"), expression.span)
+                    }),
+                    _ => Err(RuntimeError::new(
+                        "Member access requires a struct value",
+                        expression.span,
+                    )),
                 }
             }
 
@@ -338,16 +403,34 @@ impl Interpreter {
                 if resolved_path.len() == 1 {
                     if let Some(fields) = self.structs.get(&resolved_path[0]).cloned() {
                         if fields.len() != values.len() {
-                            return Err(RuntimeError::new(format!("Expected {} fields but received {}", fields.len(), values.len()), expression.span));
+                            return Err(RuntimeError::new(
+                                format!(
+                                    "Expected {} fields but received {}",
+                                    fields.len(),
+                                    values.len()
+                                ),
+                                expression.span,
+                            ));
                         }
                         let mut values_by_name = HashMap::new();
                         for (field, value) in fields.iter().zip(values) {
                             if !Self::matches_type(&field.ty, &value) {
-                                return Err(RuntimeError::new(format!("Invalid value for field '{}': expected '{}', received '{}'", field.name, Self::type_name(&field.ty), value.type_name()), expression.span));
+                                return Err(RuntimeError::new(
+                                    format!(
+                                        "Invalid value for field '{}': expected '{}', received '{}'",
+                                        field.name,
+                                        Self::type_name(&field.ty),
+                                        value.type_name()
+                                    ),
+                                    expression.span,
+                                ));
                             }
                             values_by_name.insert(field.name.clone(), value);
                         }
-                        return Ok(Value::Struct { name: resolved_path[0].clone(), fields: values_by_name });
+                        return Ok(Value::Struct {
+                            name: resolved_path[0].clone(),
+                            fields: values_by_name,
+                        });
                     }
                 }
 
@@ -359,46 +442,80 @@ impl Interpreter {
                     }
                 }
 
-                let function = self.user_functions.get(&resolved_path).cloned().ok_or_else(|| {
-                    RuntimeError::new(format!("Unknown function: {}", resolved_path.join(".")), expression.span)
-                })?;
+                let function = self
+                    .user_functions
+                    .get(&resolved_path)
+                    .cloned()
+                    .ok_or_else(|| {
+                        RuntimeError::new(
+                            format!("Unknown function: {}", resolved_path.join(".")),
+                            expression.span,
+                        )
+                    })?;
 
                 if values.len() != function.parameters.len() {
                     return Err(RuntimeError::new(
-                        format!("Expected {} arguments but received {}", function.parameters.len(), values.len()),
+                        format!(
+                            "Expected {} arguments but received {}",
+                            function.parameters.len(),
+                            values.len()
+                        ),
                         expression.span,
                     ));
                 }
 
                 let previous = self.environment.clone();
-                let previous_namespace = std::mem::replace(&mut self.namespace, function.namespace.clone());
-                self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
+                let previous_namespace =
+                    std::mem::replace(&mut self.namespace, function.namespace.clone());
+                self.environment =
+                    Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
                 let result = (|| {
                     for (parameter, value) in function.parameters.iter().zip(values) {
                         if let Some(ty) = &parameter.ty {
                             if !Self::matches_type(ty, &value) {
                                 return Err(RuntimeError::new(
-                                    format!("Invalid argument type for '{}': expected '{}', received '{}'", parameter.name, Self::type_name(ty), value.type_name()),
+                                    format!(
+                                        "Invalid argument type for '{}': expected '{}', received '{}'",
+                                        parameter.name,
+                                        Self::type_name(ty),
+                                        value.type_name()
+                                    ),
                                     expression.span,
                                 ));
                             }
                         }
-                        self.environment.borrow_mut().define_typed(parameter.name.clone(), value, false, parameter.ty.clone())
-                            .map_err(|error| RuntimeError::from_environment(error, expression.span))?;
+                        self.environment
+                            .borrow_mut()
+                            .define_typed(
+                                parameter.name.clone(),
+                                value,
+                                false,
+                                parameter.ty.clone(),
+                            )
+                            .map_err(|error| {
+                                RuntimeError::from_environment(error, expression.span)
+                            })?;
                     }
 
                     let value = match self.execute_statement(&function.body)? {
                         ControlFlow::Normal => Value::Null,
                         ControlFlow::Return(value) => value,
                         ControlFlow::Break | ControlFlow::Continue => {
-                            return Err(RuntimeError::new("Loop control escaped function body", expression.span));
+                            return Err(RuntimeError::new(
+                                "Loop control escaped function body",
+                                expression.span,
+                            ));
                         }
                     };
 
                     if let Some(ty) = &function.return_type {
                         if !Self::matches_type(ty, &value) {
                             return Err(RuntimeError::new(
-                                format!("Invalid return type: expected '{}', received '{}'", Self::type_name(ty), value.type_name()),
+                                format!(
+                                    "Invalid return type: expected '{}', received '{}'",
+                                    Self::type_name(ty),
+                                    value.type_name()
+                                ),
                                 expression.span,
                             ));
                         }
@@ -421,32 +538,69 @@ impl Interpreter {
         match &statement.kind {
             StatementKind::Define { url, alias } => {
                 let normalized = url.trim_end_matches('/').trim_end_matches(".git");
-                let parts: Vec<_> = normalized.trim_start_matches("https://").trim_start_matches("http://").split('/').collect();
-                if (!normalized.starts_with("https://github.com/") && !normalized.starts_with("http://github.com/")) || parts.len() != 3 || parts.iter().any(|part| part.is_empty()) {
-                    return Err(RuntimeError::new("Expected a GitHub repository URL in owner/repository format", statement.span));
+                let parts: Vec<_> = normalized
+                    .trim_start_matches("https://")
+                    .trim_start_matches("http://")
+                    .split('/')
+                    .collect();
+                if (!normalized.starts_with("https://github.com/")
+                    && !normalized.starts_with("http://github.com/"))
+                    || parts.len() != 3
+                    || parts.iter().any(|part| part.is_empty())
+                {
+                    return Err(RuntimeError::new(
+                        "Expected a GitHub repository URL in owner/repository format",
+                        statement.span,
+                    ));
                 }
-                if self.repositories.insert(alias.clone(), normalized.to_string()).is_some() {
-                    return Err(RuntimeError::new(format!("Repository alias already defined: {alias}"), statement.span));
+                if self
+                    .repositories
+                    .insert(alias.clone(), normalized.to_string())
+                    .is_some()
+                {
+                    return Err(RuntimeError::new(
+                        format!("Repository alias already defined: {alias}"),
+                        statement.span,
+                    ));
                 }
             }
             StatementKind::Import { path, alias } => {
-                let name = alias.clone().unwrap_or_else(|| path.last().cloned().unwrap_or_default());
+                let name = alias
+                    .clone()
+                    .unwrap_or_else(|| path.last().cloned().unwrap_or_default());
                 if self.imports.contains_key(&name) {
-                    return Err(RuntimeError::new(format!("Module alias already imported: {name}"), statement.span));
+                    return Err(RuntimeError::new(
+                        format!("Module alias already imported: {name}"),
+                        statement.span,
+                    ));
                 }
                 if self.modules.contains(path) {
                     self.imports.insert(name, path.clone());
                 } else {
-                    let (module_file, mut namespace) = self.resolve_module_path(path, statement.span)?;
-                    if alias.is_some() { namespace = vec![name.clone()]; }
+                    let (module_file, mut namespace) =
+                        self.resolve_module_path(path, statement.span)?;
+                    if alias.is_some() {
+                        namespace = vec![name.clone()];
+                    }
                     self.imports.insert(name, namespace.clone());
-                    if !self.loading_modules.contains(&module_file) && !self.loaded_modules.contains(&module_file) {
+                    if !self.loading_modules.contains(&module_file)
+                        && !self.loaded_modules.contains(&module_file)
+                    {
                         self.loading_modules.insert(module_file.clone());
                         let loaded = (|| {
-                            let source = fs::read_to_string(&module_file).map_err(|error| RuntimeError::new(format!("Failed to read module '{}': {error}", module_file.display()), statement.span))?;
+                            let source = fs::read_to_string(&module_file).map_err(|error| {
+                                RuntimeError::new(
+                                    format!(
+                                        "Failed to read module '{}': {error}",
+                                        module_file.display()
+                                    ),
+                                    statement.span,
+                                )
+                            })?;
                             let program = Self::parse_source(&source)?;
                             let previous_file = self.current_file.replace(module_file.clone());
-                            let previous_namespace = std::mem::replace(&mut self.namespace, namespace);
+                            let previous_namespace =
+                                std::mem::replace(&mut self.namespace, namespace);
                             let result = self.interpret(&program);
                             self.namespace = previous_namespace;
                             self.current_file = previous_file;
@@ -480,7 +634,11 @@ impl Interpreter {
                 if let Some(ty) = ty {
                     if !Self::matches_type(ty, &value) {
                         return Err(RuntimeError::new(
-                            format!("Expected '{}' but received '{}'", Self::type_name(ty), value.type_name()),
+                            format!(
+                                "Expected '{}' but received '{}'",
+                                Self::type_name(ty),
+                                value.type_name()
+                            ),
                             statement.span,
                         ));
                     }
@@ -543,17 +701,30 @@ impl Interpreter {
                 }
             }
 
-            StatementKind::For { name, iterable, body } => {
+            StatementKind::For {
+                name,
+                iterable,
+                body,
+            } => {
                 let value = self.evaluate(iterable)?;
                 let values = match value {
                     Value::String(value) => value.chars().map(Value::Character).collect(),
                     Value::Array(values) => values,
-                    _ => return Err(RuntimeError::new("for-in requires an array or string iterable", statement.span)),
+                    _ => {
+                        return Err(RuntimeError::new(
+                            "for-in requires an array or string iterable",
+                            statement.span,
+                        ));
+                    }
                 };
                 for value in values {
                     let previous = self.environment.clone();
-                    self.environment = Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
-                    let result = self.environment.borrow_mut().define(name.clone(), value, false);
+                    self.environment =
+                        Rc::new(RefCell::new(Environment::with_parent(previous.clone())));
+                    let result = self
+                        .environment
+                        .borrow_mut()
+                        .define(name.clone(), value, false);
                     if let Err(error) = result {
                         self.environment = previous;
                         return Err(RuntimeError::from_environment(error, statement.span));
@@ -579,22 +750,36 @@ impl Interpreter {
             }
             StatementKind::Struct { name, fields } => {
                 if self.structs.contains_key(name) {
-                    return Err(RuntimeError::new(format!("Struct already declared: {name}"), statement.span));
+                    return Err(RuntimeError::new(
+                        format!("Struct already declared: {name}"),
+                        statement.span,
+                    ));
                 }
                 self.structs.insert(name.clone(), fields.clone());
             }
-            StatementKind::Function { name, parameters, return_type, body } => {
+            StatementKind::Function {
+                name,
+                parameters,
+                return_type,
+                body,
+            } => {
                 let mut path = self.namespace.clone();
                 path.push(name.clone());
                 if self.user_functions.contains_key(&path) {
-                    return Err(RuntimeError::new(format!("Function already declared: {name}"), statement.span));
+                    return Err(RuntimeError::new(
+                        format!("Function already declared: {name}"),
+                        statement.span,
+                    ));
                 }
-                self.user_functions.insert(path, UserFunction {
-                    parameters: parameters.clone(),
-                    return_type: return_type.clone(),
-                    body: (**body).clone(),
-                    namespace: self.namespace.clone(),
-                });
+                self.user_functions.insert(
+                    path,
+                    UserFunction {
+                        parameters: parameters.clone(),
+                        return_type: return_type.clone(),
+                        body: (**body).clone(),
+                        namespace: self.namespace.clone(),
+                    },
+                );
             }
 
             StatementKind::Block(statements) => {
@@ -605,19 +790,53 @@ impl Interpreter {
         Ok(ControlFlow::Normal)
     }
 
-    fn resolve_module_path(&self, path: &[String], span: Span) -> Result<(PathBuf, Vec<String>), RuntimeError> {
-        let (base, segments, namespace) = if let Some(repository) = self.repositories.get(&path[0]) {
-            (Self::repository_cache(repository, span)?, path[1..].to_vec(), vec![path.last().cloned().unwrap_or_else(|| path[0].clone())])
+    fn resolve_module_path(
+        &self,
+        path: &[String],
+        span: Span,
+    ) -> Result<(PathBuf, Vec<String>), RuntimeError> {
+        let (base, segments, namespace) = if let Some(repository) = self.repositories.get(&path[0])
+        {
+            (
+                Self::repository_cache(repository, span)?,
+                path[1..].to_vec(),
+                vec![path.last().cloned().unwrap_or_else(|| path[0].clone())],
+            )
         } else {
-            let current = self.current_file.as_ref().ok_or_else(|| RuntimeError::new("Relative imports require a source file context", span))?;
+            let current = self.current_file.as_ref().ok_or_else(|| {
+                RuntimeError::new("Relative imports require a source file context", span)
+            })?;
             let mut segments = path.to_vec();
-            if segments.first().is_some_and(|part| part == ".") { segments.remove(0); }
-            (current.parent().unwrap_or_else(|| Path::new(".")).to_path_buf(), segments, vec![path.last().cloned().unwrap_or_default()])
+            if segments.first().is_some_and(|part| part == ".") {
+                segments.remove(0);
+            }
+            (
+                current
+                    .parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .to_path_buf(),
+                segments,
+                vec![path.last().cloned().unwrap_or_default()],
+            )
         };
         let mut target = base;
-        for segment in segments { target.push(segment); }
-        let candidates = [target.with_extension("gear"), target.join("mod.act"), target.join("main.act")];
-        let file = candidates.into_iter().find(|candidate| candidate.is_file()).ok_or_else(|| RuntimeError::new(format!("Module source not found: {}", target.display()), span))?;
+        for segment in segments {
+            target.push(segment);
+        }
+        let candidates = [
+            target.with_extension("gear"),
+            target.join("mod.act"),
+            target.join("main.act"),
+        ];
+        let file = candidates
+            .into_iter()
+            .find(|candidate| candidate.is_file())
+            .ok_or_else(|| {
+                RuntimeError::new(
+                    format!("Module source not found: {}", target.display()),
+                    span,
+                )
+            })?;
         let file = fs::canonicalize(&file).unwrap_or(file);
         Ok((file, namespace))
     }
@@ -625,17 +844,51 @@ impl Interpreter {
     fn repository_cache(repository: &str, span: Span) -> Result<PathBuf, RuntimeError> {
         let mut hasher = DefaultHasher::new();
         repository.hash(&mut hasher);
-        let root = std::env::var_os("ACTLANG_MODULE_CACHE").map(PathBuf::from)
-            .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|path| PathBuf::from(path).join("actlang/modules")))
-            .or_else(|| std::env::var_os("HOME").map(|path| PathBuf::from(path).join(".cache/actlang/modules")))
+        let root = std::env::var_os("ACTLANG_MODULE_CACHE")
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("XDG_CACHE_HOME")
+                    .map(|path| PathBuf::from(path).join("actlang/modules"))
+            })
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .map(|path| PathBuf::from(path).join(".cache/actlang/modules"))
+            })
             .unwrap_or_else(|| std::env::temp_dir().join("actlang/modules"));
         let destination = root.join(format!("{:016x}", hasher.finish()));
-        if destination.join(".git").is_dir() { return Ok(destination); }
-        fs::create_dir_all(&root).map_err(|error| RuntimeError::new(format!("Failed to create module cache: {error}"), span))?;
-        if destination.exists() { fs::remove_dir_all(&destination).map_err(|error| RuntimeError::new(format!("Failed to clear incomplete module cache: {error}"), span))?; }
-        let output = Command::new("git").args(["clone", "--depth", "1", repository, destination.to_string_lossy().as_ref()])
-            .output().map_err(|error| RuntimeError::new(format!("Failed to execute git: {error}"), span))?;
-        if !output.status.success() { return Err(RuntimeError::new(format!("Git clone failed: {}", String::from_utf8_lossy(&output.stderr)), span)); }
+        if destination.join(".git").is_dir() {
+            return Ok(destination);
+        }
+        fs::create_dir_all(&root).map_err(|error| {
+            RuntimeError::new(format!("Failed to create module cache: {error}"), span)
+        })?;
+        if destination.exists() {
+            fs::remove_dir_all(&destination).map_err(|error| {
+                RuntimeError::new(
+                    format!("Failed to clear incomplete module cache: {error}"),
+                    span,
+                )
+            })?;
+        }
+        let output = Command::new("git")
+            .args([
+                "clone",
+                "--depth",
+                "1",
+                repository,
+                destination.to_string_lossy().as_ref(),
+            ])
+            .output()
+            .map_err(|error| RuntimeError::new(format!("Failed to execute git: {error}"), span))?;
+        if !output.status.success() {
+            return Err(RuntimeError::new(
+                format!(
+                    "Git clone failed: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                ),
+                span,
+            ));
+        }
         Ok(destination)
     }
 
@@ -653,37 +906,74 @@ impl Interpreter {
     }
 
     fn type_name(ty: &TypeName) -> &str {
-        match ty { TypeName::Int => "int", TypeName::Float => "float", TypeName::Bool => "bool", TypeName::String => "string", TypeName::Char => "char", TypeName::Custom(name) => name }
+        match ty {
+            TypeName::Int => "int",
+            TypeName::Float => "float",
+            TypeName::Bool => "bool",
+            TypeName::String => "string",
+            TypeName::Char => "char",
+            TypeName::Custom(name) => name,
+        }
     }
 
     fn values_equal(&self, left: &Value, right: &Value) -> bool {
         left == right
     }
 
-    fn write_back(&mut self, target: &Expression, value: Value, span: Span) -> Result<(), RuntimeError> {
+    fn write_back(
+        &mut self,
+        target: &Expression,
+        value: Value,
+        span: Span,
+    ) -> Result<(), RuntimeError> {
         match &target.kind {
-            ExpressionKind::Identifier(name) => {
-                self.environment.borrow_mut().assign(name, value)
-                    .map_err(|error| RuntimeError::from_environment(error, span))
-            }
+            ExpressionKind::Identifier(name) => self
+                .environment
+                .borrow_mut()
+                .assign(name, value)
+                .map_err(|error| RuntimeError::from_environment(error, span)),
             ExpressionKind::Member { object, name } => {
                 let current = self.evaluate(object)?;
-                let Value::Struct { name: struct_name, mut fields } = current else {
-                    return Err(RuntimeError::new("Member assignment requires a struct value", span));
+                let Value::Struct {
+                    name: struct_name,
+                    mut fields,
+                } = current
+                else {
+                    return Err(RuntimeError::new(
+                        "Member assignment requires a struct value",
+                        span,
+                    ));
                 };
-                let Some(definition) = self.structs.get(&struct_name)
+                let Some(definition) = self
+                    .structs
+                    .get(&struct_name)
                     .and_then(|definitions| definitions.iter().find(|field| field.name == *name))
                 else {
-                    return Err(RuntimeError::new(format!("Unknown struct field: {name}"), span));
+                    return Err(RuntimeError::new(
+                        format!("Unknown struct field: {name}"),
+                        span,
+                    ));
                 };
                 if !Self::matches_type(&definition.ty, &value) {
                     return Err(RuntimeError::new(
-                        format!("Invalid value for field '{}': expected '{}', received '{}'", name, Self::type_name(&definition.ty), value.type_name()),
+                        format!(
+                            "Invalid value for field '{}': expected '{}', received '{}'",
+                            name,
+                            Self::type_name(&definition.ty),
+                            value.type_name()
+                        ),
                         span,
                     ));
                 }
                 fields.insert(name.clone(), value);
-                self.write_back(object, Value::Struct { name: struct_name, fields }, span)
+                self.write_back(
+                    object,
+                    Value::Struct {
+                        name: struct_name,
+                        fields,
+                    },
+                    span,
+                )
             }
             ExpressionKind::Index { object, index } => {
                 let index_value = self.evaluate(index)?;
@@ -694,7 +984,10 @@ impl Interpreter {
                     .map_err(|_| RuntimeError::new("Array index cannot be negative", span))?;
                 let current = self.evaluate(object)?;
                 let Value::Array(mut values) = current else {
-                    return Err(RuntimeError::new("Indexed assignment requires an array", span));
+                    return Err(RuntimeError::new(
+                        "Indexed assignment requires an array",
+                        span,
+                    ));
                 };
                 let Some(slot) = values.get_mut(index) else {
                     return Err(RuntimeError::new("Array index out of bounds", span));
@@ -774,7 +1067,10 @@ impl Interpreter {
             And | Or => Ok(Value::Boolean(right.is_truthy())),
             BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight => {
                 let (Value::Integer(a), Value::Integer(b)) = (left, right) else {
-                    return Err(RuntimeError::new("Bitwise operators require integer values", span));
+                    return Err(RuntimeError::new(
+                        "Bitwise operators require integer values",
+                        span,
+                    ));
                 };
                 let value = match operator {
                     BitAnd => Some(a & b),
@@ -784,7 +1080,9 @@ impl Interpreter {
                     ShiftRight => u32::try_from(b).ok().and_then(|shift| a.checked_shr(shift)),
                     _ => unreachable!(),
                 };
-                value.map(Value::Integer).ok_or_else(|| RuntimeError::new("Invalid shift amount", span))
+                value
+                    .map(Value::Integer)
+                    .ok_or_else(|| RuntimeError::new("Invalid shift amount", span))
             }
         }
     }

@@ -10,7 +10,11 @@ fn process_output(output: Output) -> Value {
     fields.insert("success".into(), Value::Boolean(output.status.success()));
     fields.insert(
         "code".into(),
-        output.status.code().map(|code| Value::Integer(i64::from(code))).unwrap_or(Value::Null),
+        output
+            .status
+            .code()
+            .map(|code| Value::Integer(i64::from(code)))
+            .unwrap_or(Value::Null),
     );
     fields.insert(
         "stdout".into(),
@@ -63,19 +67,13 @@ pub fn register(interpreter: &mut Interpreter) {
         let command = expect_string(args, 0, "command")?;
 
         #[cfg(windows)]
-        let output = Command::new("cmd.exe")
-            .args(["/C", command])
-            .output();
+        let output = Command::new("cmd.exe").args(["/C", command]).output();
 
         #[cfg(not(windows))]
-        let output = Command::new("/bin/sh")
-            .arg("-c")
-            .arg(command)
-            .output();
+        let output = Command::new("/bin/sh").arg("-c").arg(command).output();
 
-        let output = output.map_err(|error| {
-            runtime_error(format!("Failed to execute shell command: {error}"))
-        })?;
+        let output = output
+            .map_err(|error| runtime_error(format!("Failed to execute shell command: {error}")))?;
 
         Ok(process_output(output))
     });

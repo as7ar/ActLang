@@ -7,7 +7,9 @@ pub fn register(interpreter: &mut Interpreter) {
         Ok(Value::Integer(display::all()?.len() as i64))
     });
     interpreter.register_function(vec!["screen".into(), "displays".into()], |_| {
-        Ok(Value::Array(display::all()?.iter().map(display::to_value).collect()))
+        Ok(Value::Array(
+            display::all()?.iter().map(display::to_value).collect(),
+        ))
     });
     interpreter.register_function(vec!["screen".into(), "primary".into()], |_| {
         Ok(display::to_value(&display::primary()?))

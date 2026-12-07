@@ -1,11 +1,11 @@
 use actlang_core::Span;
 use actlang_lexer::{Token, TokenKind};
 
-use crate::ast::{
-    BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind,
-    TypeName, UnaryOperator, FunctionParameter, StructField,
-};
 use crate::MatchArm;
+use crate::ast::{
+    BinaryOperator, Expression, ExpressionKind, FunctionParameter, Literal, Program, Statement,
+    StatementKind, StructField, TypeName, UnaryOperator,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParserError {
@@ -85,21 +85,40 @@ impl<'a> Parser<'a> {
 
         if self.match_token(&TokenKind::Return) {
             let start = self.previous_span();
-            let value = if self.check(&TokenKind::Semicolon) { None } else { Some(self.parse_expression(0)?) };
-            let end = self.consume(&TokenKind::Semicolon, "Expected ';' after return")?.span;
-            return Ok(Statement { kind: StatementKind::Return(value), span: Span::new(start.start, end.end) });
+            let value = if self.check(&TokenKind::Semicolon) {
+                None
+            } else {
+                Some(self.parse_expression(0)?)
+            };
+            let end = self
+                .consume(&TokenKind::Semicolon, "Expected ';' after return")?
+                .span;
+            return Ok(Statement {
+                kind: StatementKind::Return(value),
+                span: Span::new(start.start, end.end),
+            });
         }
 
         if self.match_token(&TokenKind::Break) {
             let start = self.previous_span();
-            let end = self.consume(&TokenKind::Semicolon, "Expected ';' after break")?.span;
-            return Ok(Statement { kind: StatementKind::Break, span: Span::new(start.start, end.end) });
+            let end = self
+                .consume(&TokenKind::Semicolon, "Expected ';' after break")?
+                .span;
+            return Ok(Statement {
+                kind: StatementKind::Break,
+                span: Span::new(start.start, end.end),
+            });
         }
 
         if self.match_token(&TokenKind::Continue) {
             let start = self.previous_span();
-            let end = self.consume(&TokenKind::Semicolon, "Expected ';' after continue")?.span;
-            return Ok(Statement { kind: StatementKind::Continue, span: Span::new(start.start, end.end) });
+            let end = self
+                .consume(&TokenKind::Semicolon, "Expected ';' after continue")?
+                .span;
+            return Ok(Statement {
+                kind: StatementKind::Continue,
+                span: Span::new(start.start, end.end),
+            });
         }
 
         if self.match_token(&TokenKind::LeftBrace) {
@@ -132,9 +151,7 @@ impl<'a> Parser<'a> {
                 ty,
             });
 
-            if self.match_token(&TokenKind::Comma)
-                || self.match_token(&TokenKind::Semicolon)
-            {
+            if self.match_token(&TokenKind::Comma) || self.match_token(&TokenKind::Semicolon) {
                 continue;
             }
 
@@ -161,19 +178,35 @@ impl<'a> Parser<'a> {
         if !self.check(&TokenKind::RightParen) {
             loop {
                 let parameter_name = self.consume_identifier("Expected parameter name")?;
-                let ty = if self.match_token(&TokenKind::Colon) { Some(self.parse_type()?) } else { None };
-                parameters.push(FunctionParameter { name: parameter_name, ty });
+                let ty = if self.match_token(&TokenKind::Colon) {
+                    Some(self.parse_type()?)
+                } else {
+                    None
+                };
+                parameters.push(FunctionParameter {
+                    name: parameter_name,
+                    ty,
+                });
                 if !self.match_token(&TokenKind::Comma) {
                     break;
                 }
             }
         }
         self.consume(&TokenKind::RightParen, "Expected ')' after parameters")?;
-        let return_type = if self.match_token(&TokenKind::Colon) { Some(self.parse_type()?) } else { None };
+        let return_type = if self.match_token(&TokenKind::Colon) {
+            Some(self.parse_type()?)
+        } else {
+            None
+        };
         let body = Box::new(self.parse_required_block()?);
         Ok(Statement {
             span: Span::new(start.start, body.span.end),
-            kind: StatementKind::Function { name, parameters, return_type, body },
+            kind: StatementKind::Function {
+                name,
+                parameters,
+                return_type,
+                body,
+            },
         })
     }
 
@@ -185,7 +218,11 @@ impl<'a> Parser<'a> {
         let body = Box::new(self.parse_required_block()?);
         Ok(Statement {
             span: Span::new(start.start, body.span.end),
-            kind: StatementKind::For { name, iterable, body },
+            kind: StatementKind::For {
+                name,
+                iterable,
+                body,
+            },
         })
     }
 
@@ -216,19 +253,16 @@ impl<'a> Parser<'a> {
             }
 
             let pattern = if matches!(
-            self.peek().map(|token| &token.kind),
-            Some(TokenKind::Identifier(name)) if name == "_"
-        ) {
+                self.peek().map(|token| &token.kind),
+                Some(TokenKind::Identifier(name)) if name == "_"
+            ) {
                 self.advance();
                 None
             } else {
                 Some(self.parse_expression(0)?)
             };
 
-            self.consume(
-                &TokenKind::FatArrow,
-                "Expected '->' after switch pattern",
-            )?;
+            self.consume(&TokenKind::FatArrow, "Expected '->' after switch pattern")?;
 
             let body = if self.check(&TokenKind::LeftBrace) {
                 self.advance();
@@ -270,7 +304,9 @@ impl<'a> Parser<'a> {
         let mut path = Vec::new();
         if self.match_token(&TokenKind::Dot) {
             path.push(".".into());
-            if self.match_token(&TokenKind::Dot) { path.push("..".into()); }
+            if self.match_token(&TokenKind::Dot) {
+                path.push("..".into());
+            }
             self.consume(&TokenKind::Slash, "Expected '/' after relative path prefix")?;
             path.push(self.consume_identifier("Expected path after relative path prefix")?);
         } else {
@@ -281,27 +317,48 @@ impl<'a> Parser<'a> {
                 path.push(self.consume_identifier("Expected path segment after '/'")?);
             } else if self.match_token(&TokenKind::Dot) {
                 path.push(self.consume_identifier("Expected module name after '.'")?);
-            } else { break; }
+            } else {
+                break;
+            }
         }
         let alias = if self.match_token(&TokenKind::As) {
             Some(self.consume_identifier("Expected alias name")?)
-        } else { None };
-        if self.check(&TokenKind::Semicolon) { self.advance(); }
+        } else {
+            None
+        };
+        if self.check(&TokenKind::Semicolon) {
+            self.advance();
+        }
         let end = self.previous_span();
-        Ok(Statement { kind: StatementKind::Import { path, alias }, span: Span::new(start.start, end.end) })
+        Ok(Statement {
+            kind: StatementKind::Import { path, alias },
+            span: Span::new(start.start, end.end),
+        })
     }
 
     fn parse_define_statement(&mut self) -> Result<Statement, ParserError> {
         let start = self.previous_span();
-        let token = self.advance().ok_or_else(|| self.error("Expected Git repository URL"))?;
+        let token = self
+            .advance()
+            .ok_or_else(|| self.error("Expected Git repository URL"))?;
         let url = match token.kind {
             TokenKind::Url(url) | TokenKind::StringLiteral(url) => url,
-            _ => return Err(ParserError { message: "Expected an HTTP(S) repository URL".into(), span: token.span }),
+            _ => {
+                return Err(ParserError {
+                    message: "Expected an HTTP(S) repository URL".into(),
+                    span: token.span,
+                });
+            }
         };
         let alias = self.consume_identifier("Expected repository alias")?;
-        if self.check(&TokenKind::Semicolon) { self.advance(); }
+        if self.check(&TokenKind::Semicolon) {
+            self.advance();
+        }
         let end = self.previous_span();
-        Ok(Statement { kind: StatementKind::Define { url, alias }, span: Span::new(start.start, end.end) })
+        Ok(Statement {
+            kind: StatementKind::Define { url, alias },
+            span: Span::new(start.start, end.end),
+        })
     }
 
     fn parse_variable_declaration(
@@ -323,11 +380,10 @@ impl<'a> Parser<'a> {
             None
         };
 
-        let end = self
-            .consume(
-                &TokenKind::Semicolon,
-                "Expected ';' after variable declaration",
-            )?;
+        let end = self.consume(
+            &TokenKind::Semicolon,
+            "Expected ';' after variable declaration",
+        )?;
 
         Ok(Statement {
             kind: StatementKind::VariableDeclaration {
@@ -441,10 +497,15 @@ impl<'a> Parser<'a> {
                 }
                 self.advance();
                 let index = self.parse_expression(0)?;
-                let end = self.consume(&TokenKind::RightBracket, "Expected ']' after index")?.span;
+                let end = self
+                    .consume(&TokenKind::RightBracket, "Expected ']' after index")?
+                    .span;
                 left = Expression {
                     span: Span::new(left.span.start, end.end),
-                    kind: ExpressionKind::Index { object: Box::new(left), index: Box::new(index) },
+                    kind: ExpressionKind::Index {
+                        object: Box::new(left),
+                        index: Box::new(index),
+                    },
                 };
                 continue;
             }
@@ -529,18 +590,34 @@ impl<'a> Parser<'a> {
 
                 left = match target {
                     ExpressionKind::Identifier(name) => Expression {
-                        kind: ExpressionKind::Assignment { name, value: Box::new(value) },
+                        kind: ExpressionKind::Assignment {
+                            name,
+                            value: Box::new(value),
+                        },
                         span,
                     },
                     ExpressionKind::Member { object, name } => Expression {
-                        kind: ExpressionKind::MemberAssignment { object, name, value: Box::new(value) },
+                        kind: ExpressionKind::MemberAssignment {
+                            object,
+                            name,
+                            value: Box::new(value),
+                        },
                         span,
                     },
                     ExpressionKind::Index { object, index } => Expression {
-                        kind: ExpressionKind::IndexAssignment { object, index, value: Box::new(value) },
+                        kind: ExpressionKind::IndexAssignment {
+                            object,
+                            index,
+                            value: Box::new(value),
+                        },
                         span,
                     },
-                    _ => return Err(ParserError { message: "Invalid assignment target".into(), span: left.span }),
+                    _ => {
+                        return Err(ParserError {
+                            message: "Invalid assignment target".into(),
+                            span: left.span,
+                        });
+                    }
                 };
 
                 continue;
@@ -610,12 +687,13 @@ impl<'a> Parser<'a> {
                         Some(TokenKind::RightBrace)
                     )
                     || self.check(&TokenKind::LeftBrace)
-                    && matches!(
-                    (
-                        self.tokens.get(self.current + 1).map(|token| &token.kind),
-                        self.tokens.get(self.current + 2).map(|token| &token.kind),
-                    ), (Some(TokenKind::Identifier(_)), Some(TokenKind::Colon))
-                );
+                        && matches!(
+                            (
+                                self.tokens.get(self.current + 1).map(|token| &token.kind),
+                                self.tokens.get(self.current + 2).map(|token| &token.kind),
+                            ),
+                            (Some(TokenKind::Identifier(_)), Some(TokenKind::Colon))
+                        );
 
                 if is_struct_literal {
                     return self.parse_struct_literal(name, token.span);
@@ -628,7 +706,8 @@ impl<'a> Parser<'a> {
             }
 
             TokenKind::PlusPlus | TokenKind::MinusMinus => {
-                let operator = if matches!(&self.tokens[self.current - 1].kind, TokenKind::PlusPlus) {
+                let operator = if matches!(&self.tokens[self.current - 1].kind, TokenKind::PlusPlus)
+                {
                     BinaryOperator::Add
                 } else {
                     BinaryOperator::Subtract
@@ -680,8 +759,16 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
-                let end = self.consume(&TokenKind::RightBracket, "Expected ']' after array elements")?.span;
-                Ok(Expression { kind: ExpressionKind::Array(values), span: Span::new(token.span.start, end.end) })
+                let end = self
+                    .consume(
+                        &TokenKind::RightBracket,
+                        "Expected ']' after array elements",
+                    )?
+                    .span;
+                Ok(Expression {
+                    kind: ExpressionKind::Array(values),
+                    span: Span::new(token.span.start, end.end),
+                })
             }
 
             TokenKind::LeftParen => {
@@ -783,7 +870,10 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_member_expression(&mut self, expression: Expression) -> Result<Expression, ParserError> {
+    fn parse_member_expression(
+        &mut self,
+        expression: Expression,
+    ) -> Result<Expression, ParserError> {
         let start = expression.span;
         let mut path = match &expression.kind {
             ExpressionKind::Identifier(name) => Some(vec![name.clone()]),
@@ -798,14 +888,20 @@ impl<'a> Parser<'a> {
             } else {
                 object = Expression {
                     span: Span::new(object.span.start, self.previous_span().end),
-                    kind: ExpressionKind::Member { object: Box::new(object), name: name.clone() },
+                    kind: ExpressionKind::Member {
+                        object: Box::new(object),
+                        name: name.clone(),
+                    },
                 };
             }
         }
 
         if self.check(&TokenKind::LeftParen) {
             let Some(callee) = path else {
-                return Err(ParserError { message: "Only module functions and constructors can be called".into(), span: object.span });
+                return Err(ParserError {
+                    message: "Only module functions and constructors can be called".into(),
+                    span: object.span,
+                });
             };
             self.advance();
             let mut arguments = Vec::new();
@@ -817,14 +913,28 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            let end = self.consume(&TokenKind::RightParen, "Expected ')' after arguments")?.span;
-            return Ok(Expression { kind: ExpressionKind::Call { callee, arguments }, span: Span::new(start.start, end.end) });
+            let end = self
+                .consume(&TokenKind::RightParen, "Expected ')' after arguments")?
+                .span;
+            return Ok(Expression {
+                kind: ExpressionKind::Call { callee, arguments },
+                span: Span::new(start.start, end.end),
+            });
         }
 
         if let Some(path) = path {
-            let mut object = Expression { kind: ExpressionKind::Identifier(path[0].clone()), span: start };
+            let mut object = Expression {
+                kind: ExpressionKind::Identifier(path[0].clone()),
+                span: start,
+            };
             for name in path.into_iter().skip(1) {
-                object = Expression { span: Span::new(object.span.start, self.previous_span().end), kind: ExpressionKind::Member { object: Box::new(object), name } };
+                object = Expression {
+                    span: Span::new(object.span.start, self.previous_span().end),
+                    kind: ExpressionKind::Member {
+                        object: Box::new(object),
+                        name,
+                    },
+                };
             }
             return Ok(object);
         }
@@ -852,10 +962,12 @@ impl<'a> Parser<'a> {
                 index,
                 value: Box::new(value),
             },
-            _ => return Err(ParserError {
-                message: "Invalid assignment target".into(),
-                span: target.span,
-            }),
+            _ => {
+                return Err(ParserError {
+                    message: "Invalid assignment target".into(),
+                    span: target.span,
+                });
+            }
         };
         Ok(Expression { kind, span })
     }

@@ -1,5 +1,5 @@
-use actlang_runtime::{Interpreter, RuntimeError, Value};
 use crate::runtime_error;
+use actlang_runtime::{Interpreter, RuntimeError, Value};
 
 fn values(arguments: &[Value]) -> Result<&[Value], RuntimeError> {
     match arguments.first() {
@@ -17,7 +17,9 @@ pub fn register(interpreter: &mut Interpreter) {
     });
     interpreter.register_function(vec!["array".into(), "contains".into()], |args| {
         let values = values(args)?;
-        let target = args.get(1).ok_or_else(|| runtime_error("Missing array search value"))?;
+        let target = args
+            .get(1)
+            .ok_or_else(|| runtime_error("Missing array search value"))?;
         Ok(Value::Boolean(values.contains(target)))
     });
     interpreter.register_function(vec!["array".into(), "first".into()], |args| {
@@ -32,6 +34,9 @@ pub fn register(interpreter: &mut Interpreter) {
             Some(Value::Integer(index)) => usize::try_from(*index).ok(),
             _ => return Err(runtime_error("Expected an integer array index")),
         };
-        Ok(index.and_then(|index| values.get(index)).cloned().unwrap_or(Value::Null))
+        Ok(index
+            .and_then(|index| values.get(index))
+            .cloned()
+            .unwrap_or(Value::Null))
     });
 }

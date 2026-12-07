@@ -1,12 +1,15 @@
-use enigo::{Button, Coordinate, Direction, Mouse};
 use actlang_runtime::{Interpreter, RuntimeError, Value};
+use enigo::{Button, Coordinate, Direction, Mouse};
 
 use super::{EnigoState, with_enigo};
 use crate::{expect_integer, runtime_error};
 
 fn coordinate(arguments: &[Value], index: usize, name: &str) -> Result<i32, RuntimeError> {
-    i32::try_from(expect_integer(arguments, index, name)?)
-        .map_err(|_| runtime_error(format!("'{name}' is outside the supported coordinate range")))
+    i32::try_from(expect_integer(arguments, index, name)?).map_err(|_| {
+        runtime_error(format!(
+            "'{name}' is outside the supported coordinate range"
+        ))
+    })
 }
 
 pub(super) fn register(interpreter: &mut Interpreter, state: &EnigoState) {

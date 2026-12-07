@@ -1,17 +1,21 @@
 mod keys;
 
-use std::{cell::RefCell, rc::Rc};
-use enigo::{Direction, Enigo, Key, Keyboard, Settings};
-use actlang_runtime::{Interpreter, RuntimeError, Value};
 use crate::{expect_string, runtime_error};
+use actlang_runtime::{Interpreter, RuntimeError, Value};
+use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+use std::{cell::RefCell, rc::Rc};
 
 type EnigoState = Rc<RefCell<Option<Enigo>>>;
 
-fn with_enigo(state: &EnigoState, operation: impl FnOnce(&mut Enigo) -> Result<(), enigo::InputError>) -> Result<Value, RuntimeError> {
+fn with_enigo(
+    state: &EnigoState,
+    operation: impl FnOnce(&mut Enigo) -> Result<(), enigo::InputError>,
+) -> Result<Value, RuntimeError> {
     let mut state = state.borrow_mut();
     if state.is_none() {
-        *state = Some(Enigo::new(&Settings::default())
-            .map_err(|error| runtime_error(format!("Failed to initialize keyboard input: {error}")))?);
+        *state = Some(Enigo::new(&Settings::default()).map_err(|error| {
+            runtime_error(format!("Failed to initialize keyboard input: {error}"))
+        })?);
     }
     operation(state.as_mut().unwrap())
         .map_err(|error| runtime_error(format!("Keyboard input failed: {error}")))?;
@@ -52,10 +56,13 @@ pub fn register(interpreter: &mut Interpreter) {
         if values.is_empty() {
             return Err(runtime_error("'keys' must contain at least one key"));
         }
-        let keys = values.iter().map(|value| match value {
-            Value::String(name) => keys::from_name(name),
-            _ => Err(runtime_error("'keys' must contain only strings")),
-        }).collect::<Result<Vec<Key>, RuntimeError>>()?;
+        let keys = values
+            .iter()
+            .map(|value| match value {
+                Value::String(name) => keys::from_name(name),
+                _ => Err(runtime_error("'keys' must contain only strings")),
+            })
+            .collect::<Result<Vec<Key>, RuntimeError>>()?;
 
         with_enigo(&state, |enigo| {
             let mut pressed = Vec::with_capacity(keys.len());

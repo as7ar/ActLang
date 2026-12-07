@@ -10,7 +10,8 @@ pub use value::*;
 mod tests {
     use actlang_core::Span;
     use actlang_parser::{
-        BinaryOperator, Expression, ExpressionKind, Literal, Program, Statement, StatementKind, FunctionParameter, TypeName,
+        BinaryOperator, Expression, ExpressionKind, FunctionParameter, Literal, Program, Statement,
+        StatementKind, TypeName,
     };
 
     use crate::{Environment, EnvironmentError, Interpreter, Value};
@@ -118,7 +119,9 @@ mod tests {
     #[test]
     fn environment_rejects_assignment_with_wrong_declared_type() {
         let mut environment = Environment::new();
-        environment.define_typed("count", Value::Integer(1), false, Some(TypeName::Int)).unwrap();
+        environment
+            .define_typed("count", Value::Integer(1), false, Some(TypeName::Int))
+            .unwrap();
         assert_eq!(
             environment.assign("count", Value::String("wrong".into())),
             Err(EnvironmentError::TypeMismatch("count".into()))
@@ -332,11 +335,19 @@ mod tests {
     fn interpreter_evaluates_logical_operators_without_panicking() {
         let mut interpreter = Interpreter::new();
         assert_eq!(
-            interpreter.evaluate(&binary(literal(Literal::Boolean(true)), BinaryOperator::And, literal(Literal::Boolean(true)))),
+            interpreter.evaluate(&binary(
+                literal(Literal::Boolean(true)),
+                BinaryOperator::And,
+                literal(Literal::Boolean(true))
+            )),
             Ok(Value::Boolean(true))
         );
         assert_eq!(
-            interpreter.evaluate(&binary(literal(Literal::Boolean(false)), BinaryOperator::Or, literal(Literal::Boolean(true)))),
+            interpreter.evaluate(&binary(
+                literal(Literal::Boolean(false)),
+                BinaryOperator::Or,
+                literal(Literal::Boolean(true))
+            )),
             Ok(Value::Boolean(true))
         );
     }
@@ -344,9 +355,18 @@ mod tests {
     #[test]
     fn interpreter_evaluates_null_and_bitwise_operators() {
         let mut interpreter = Interpreter::new();
-        assert_eq!(interpreter.evaluate(&literal(Literal::Null)), Ok(Value::Null));
-        assert_eq!(interpreter.evaluate(&binary(integer(6), BinaryOperator::BitAnd, integer(3))), Ok(Value::Integer(2)));
-        assert_eq!(interpreter.evaluate(&binary(integer(1), BinaryOperator::ShiftLeft, integer(3))), Ok(Value::Integer(8)));
+        assert_eq!(
+            interpreter.evaluate(&literal(Literal::Null)),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            interpreter.evaluate(&binary(integer(6), BinaryOperator::BitAnd, integer(3))),
+            Ok(Value::Integer(2))
+        );
+        assert_eq!(
+            interpreter.evaluate(&binary(integer(1), BinaryOperator::ShiftLeft, integer(3))),
+            Ok(Value::Integer(8))
+        );
     }
 
     #[test]
@@ -363,19 +383,36 @@ mod tests {
         let body = Statement {
             kind: StatementKind::Block(vec![
                 expression_statement(increment),
-                Statement { kind: StatementKind::If {
-                    condition: binary(identifier("x"), BinaryOperator::Equal, integer(3)),
-                    then_branch: Box::new(Statement { kind: StatementKind::Break, span: span() }),
-                    else_branch: None,
-                }, span: span() },
+                Statement {
+                    kind: StatementKind::If {
+                        condition: binary(identifier("x"), BinaryOperator::Equal, integer(3)),
+                        then_branch: Box::new(Statement {
+                            kind: StatementKind::Break,
+                            span: span(),
+                        }),
+                        else_branch: None,
+                    },
+                    span: span(),
+                },
             ]),
             span: span(),
         };
-        interpreter.interpret(&program(vec![
-            declaration("x", Some(integer(0)), false),
-            Statement { kind: StatementKind::While { condition, body: Box::new(body) }, span: span() },
-        ])).unwrap();
-        assert_eq!(interpreter.environment().borrow().get("x"), Ok(Value::Integer(3)));
+        interpreter
+            .interpret(&program(vec![
+                declaration("x", Some(integer(0)), false),
+                Statement {
+                    kind: StatementKind::While {
+                        condition,
+                        body: Box::new(body),
+                    },
+                    span: span(),
+                },
+            ]))
+            .unwrap();
+        assert_eq!(
+            interpreter.environment().borrow().get("x"),
+            Ok(Value::Integer(3))
+        );
     }
 
     #[test]
@@ -385,13 +422,23 @@ mod tests {
             kind: StatementKind::Function {
                 name: "add".into(),
                 parameters: vec![
-                    FunctionParameter { name: "a".into(), ty: Some(TypeName::Int) },
-                    FunctionParameter { name: "b".into(), ty: Some(TypeName::Int) },
+                    FunctionParameter {
+                        name: "a".into(),
+                        ty: Some(TypeName::Int),
+                    },
+                    FunctionParameter {
+                        name: "b".into(),
+                        ty: Some(TypeName::Int),
+                    },
                 ],
                 return_type: Some(TypeName::Int),
                 body: Box::new(Statement {
                     kind: StatementKind::Block(vec![Statement {
-                        kind: StatementKind::Return(Some(binary(identifier("a"), BinaryOperator::Add, identifier("b")))),
+                        kind: StatementKind::Return(Some(binary(
+                            identifier("a"),
+                            BinaryOperator::Add,
+                            identifier("b"),
+                        ))),
                         span: span(),
                     }]),
                     span: span(),
@@ -418,7 +465,10 @@ mod tests {
             span: span(),
         };
         let index = Expression {
-            kind: ExpressionKind::Index { object: Box::new(array), index: Box::new(integer(1)) },
+            kind: ExpressionKind::Index {
+                object: Box::new(array),
+                index: Box::new(integer(1)),
+            },
             span: span(),
         };
         assert_eq!(interpreter.evaluate(&index), Ok(Value::Integer(20)));
@@ -431,15 +481,24 @@ mod tests {
             kind: StatementKind::Struct {
                 name: "Point".into(),
                 fields: vec![
-                    actlang_parser::StructField { name: "x".into(), ty: TypeName::Int },
-                    actlang_parser::StructField { name: "y".into(), ty: TypeName::Int },
+                    actlang_parser::StructField {
+                        name: "x".into(),
+                        ty: TypeName::Int,
+                    },
+                    actlang_parser::StructField {
+                        name: "y".into(),
+                        ty: TypeName::Int,
+                    },
                 ],
             },
             span: span(),
         };
         interpreter.interpret(&program(vec![declaration])).unwrap();
         let point = Expression {
-            kind: ExpressionKind::Call { callee: vec!["Point".into()], arguments: vec![integer(3), integer(4)] },
+            kind: ExpressionKind::Call {
+                callee: vec!["Point".into()],
+                arguments: vec![integer(3), integer(4)],
+            },
             span: span(),
         };
         let member = Expression {
@@ -458,12 +517,18 @@ mod tests {
         let point = Statement {
             kind: StatementKind::Struct {
                 name: "Point".into(),
-                fields: vec![actlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+                fields: vec![actlang_parser::StructField {
+                    name: "x".into(),
+                    ty: TypeName::Int,
+                }],
             },
             span: span(),
         };
         let constructor = Expression {
-            kind: ExpressionKind::Call { callee: vec!["Point".into()], arguments: vec![integer(1)] },
+            kind: ExpressionKind::Call {
+                callee: vec!["Point".into()],
+                arguments: vec![integer(1)],
+            },
             span: span(),
         };
         let variable = Statement {
@@ -483,9 +548,18 @@ mod tests {
             },
             span: span(),
         };
-        interpreter.interpret(&program(vec![point, variable, expression_statement(assignment)])).unwrap();
+        interpreter
+            .interpret(&program(vec![
+                point,
+                variable,
+                expression_statement(assignment),
+            ]))
+            .unwrap();
         let member = Expression {
-            kind: ExpressionKind::Member { object: Box::new(identifier("point")), name: "x".into() },
+            kind: ExpressionKind::Member {
+                object: Box::new(identifier("point")),
+                name: "x".into(),
+            },
             span: span(),
         };
         assert_eq!(interpreter.evaluate(&member), Ok(Value::Integer(9)));
@@ -494,11 +568,18 @@ mod tests {
     #[test]
     fn interpreter_iterates_over_arrays() {
         let mut interpreter = Interpreter::new();
-        let iterable = Expression { kind: ExpressionKind::Array(vec![integer(1), integer(2), integer(3)]), span: span() };
+        let iterable = Expression {
+            kind: ExpressionKind::Array(vec![integer(1), integer(2), integer(3)]),
+            span: span(),
+        };
         let increment = Expression {
             kind: ExpressionKind::Assignment {
                 name: "sum".into(),
-                value: Box::new(binary(identifier("sum"), BinaryOperator::Add, identifier("item"))),
+                value: Box::new(binary(
+                    identifier("sum"),
+                    BinaryOperator::Add,
+                    identifier("item"),
+                )),
             },
             span: span(),
         };
@@ -506,12 +587,23 @@ mod tests {
             kind: StatementKind::For {
                 name: "item".into(),
                 iterable,
-                body: Box::new(Statement { kind: StatementKind::Block(vec![expression_statement(increment)]), span: span() }),
+                body: Box::new(Statement {
+                    kind: StatementKind::Block(vec![expression_statement(increment)]),
+                    span: span(),
+                }),
             },
             span: span(),
         };
-        interpreter.interpret(&program(vec![declaration("sum", Some(integer(0)), false), loop_statement])).unwrap();
-        assert_eq!(interpreter.environment().borrow().get("sum"), Ok(Value::Integer(6)));
+        interpreter
+            .interpret(&program(vec![
+                declaration("sum", Some(integer(0)), false),
+                loop_statement,
+            ]))
+            .unwrap();
+        assert_eq!(
+            interpreter.environment().borrow().get("sum"),
+            Ok(Value::Integer(6))
+        );
     }
 
     #[test]
@@ -520,12 +612,18 @@ mod tests {
         let point = Statement {
             kind: StatementKind::Struct {
                 name: "Point".into(),
-                fields: vec![actlang_parser::StructField { name: "x".into(), ty: TypeName::Int }],
+                fields: vec![actlang_parser::StructField {
+                    name: "x".into(),
+                    ty: TypeName::Int,
+                }],
             },
             span: span(),
         };
         let point_value = Expression {
-            kind: ExpressionKind::Call { callee: vec!["Point".into()], arguments: vec![integer(1)] },
+            kind: ExpressionKind::Call {
+                callee: vec!["Point".into()],
+                arguments: vec![integer(1)],
+            },
             span: span(),
         };
         let array = Expression {
@@ -548,13 +646,25 @@ mod tests {
             },
             span: span(),
         };
-        interpreter.interpret(&program(vec![point, values, expression_statement(assignment)])).unwrap();
+        interpreter
+            .interpret(&program(vec![
+                point,
+                values,
+                expression_statement(assignment),
+            ]))
+            .unwrap();
         let indexed = Expression {
-            kind: ExpressionKind::Index { object: Box::new(identifier("values")), index: Box::new(integer(0)) },
+            kind: ExpressionKind::Index {
+                object: Box::new(identifier("values")),
+                index: Box::new(integer(0)),
+            },
             span: span(),
         };
         let member = Expression {
-            kind: ExpressionKind::Member { object: Box::new(indexed), name: "x".into() },
+            kind: ExpressionKind::Member {
+                object: Box::new(indexed),
+                name: "x".into(),
+            },
             span: span(),
         };
         assert_eq!(interpreter.evaluate(&member), Ok(Value::Integer(42)));
@@ -563,7 +673,10 @@ mod tests {
     #[test]
     fn interpreter_assigns_array_elements() {
         let mut interpreter = Interpreter::new();
-        let array = Expression { kind: ExpressionKind::Array(vec![integer(1), integer(2)]), span: span() };
+        let array = Expression {
+            kind: ExpressionKind::Array(vec![integer(1), integer(2)]),
+            span: span(),
+        };
         let target = Expression {
             kind: ExpressionKind::IndexAssignment {
                 object: Box::new(identifier("values")),
@@ -572,12 +685,17 @@ mod tests {
             },
             span: span(),
         };
-        interpreter.interpret(&program(vec![
-            declaration("values", Some(array), false),
-            expression_statement(target),
-        ])).unwrap();
+        interpreter
+            .interpret(&program(vec![
+                declaration("values", Some(array), false),
+                expression_statement(target),
+            ]))
+            .unwrap();
         let index = Expression {
-            kind: ExpressionKind::Index { object: Box::new(identifier("values")), index: Box::new(integer(1)) },
+            kind: ExpressionKind::Index {
+                object: Box::new(identifier("values")),
+                index: Box::new(integer(1)),
+            },
             span: span(),
         };
         assert_eq!(interpreter.evaluate(&index), Ok(Value::Integer(9)));
@@ -602,18 +720,24 @@ mod tests {
             },
             span: span(),
         };
-        assert!(interpreter
-            .interpret(&program(vec![declaration, expression_statement(assignment)]))
-            .is_err());
+        assert!(
+            interpreter
+                .interpret(&program(vec![
+                    declaration,
+                    expression_statement(assignment)
+                ]))
+                .is_err()
+        );
     }
 
     #[test]
     fn interpreter_resolves_aliased_module_imports() {
         let mut interpreter = Interpreter::new();
         interpreter.register_function(vec!["stdlib".into(), "identity".into()], |arguments| {
-            arguments.first().cloned().ok_or_else(|| {
-                crate::RuntimeError::new("Expected one argument", span())
-            })
+            arguments
+                .first()
+                .cloned()
+                .ok_or_else(|| crate::RuntimeError::new("Expected one argument", span()))
         });
         let import = Statement {
             kind: StatementKind::Import {
@@ -636,28 +760,34 @@ mod tests {
     #[test]
     fn interpreter_rejects_control_flow_outside_valid_contexts() {
         let mut interpreter = Interpreter::new();
-        assert!(interpreter
-            .interpret(&program(vec![Statement {
-                kind: StatementKind::Break,
-                span: span(),
-            }]))
-            .is_err());
+        assert!(
+            interpreter
+                .interpret(&program(vec![Statement {
+                    kind: StatementKind::Break,
+                    span: span(),
+                }]))
+                .is_err()
+        );
 
         let mut interpreter = Interpreter::new();
-        assert!(interpreter
-            .interpret(&program(vec![Statement {
-                kind: StatementKind::Continue,
-                span: span(),
-            }]))
-            .is_err());
+        assert!(
+            interpreter
+                .interpret(&program(vec![Statement {
+                    kind: StatementKind::Continue,
+                    span: span(),
+                }]))
+                .is_err()
+        );
 
         let mut interpreter = Interpreter::new();
-        assert!(interpreter
-            .interpret(&program(vec![Statement {
-                kind: StatementKind::Return(None),
-                span: span(),
-            }]))
-            .is_err());
+        assert!(
+            interpreter
+                .interpret(&program(vec![Statement {
+                    kind: StatementKind::Return(None),
+                    span: span(),
+                }]))
+                .is_err()
+        );
     }
 
     #[test]
@@ -675,15 +805,25 @@ mod tests {
         let root = std::env::temp_dir().join(format!("actlang-module-test-{}", std::process::id()));
         let modules = root.join("modules");
         fs::create_dir_all(&modules).unwrap();
-        fs::write(modules.join("core.act"), "fn helper(): int { return 42; } fn value(): int { return helper(); }").unwrap();
+        fs::write(
+            modules.join("core.act"),
+            "fn helper(): int { return 42; } fn value(): int { return helper(); }",
+        )
+        .unwrap();
         let entry = root.join("main.act");
-        fs::write(&entry, "import ./modules/core; var result: int = core.value();").unwrap();
+        fs::write(
+            &entry,
+            "import ./modules/core; var result: int = core.value();",
+        )
+        .unwrap();
 
         let mut interpreter = Interpreter::new();
         interpreter.interpret_file(&entry).unwrap();
-        assert_eq!(interpreter.environment().borrow().get("result"), Ok(Value::Integer(42)));
+        assert_eq!(
+            interpreter.environment().borrow().get("result"),
+            Ok(Value::Integer(42))
+        );
 
         fs::remove_dir_all(root).unwrap();
     }
-
 }

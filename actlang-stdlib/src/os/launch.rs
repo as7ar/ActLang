@@ -1,6 +1,6 @@
-use std::process::{Command, Stdio};
-use actlang_runtime::RuntimeError;
 use crate::runtime_error;
+use actlang_runtime::RuntimeError;
+use std::process::{Command, Stdio};
 
 pub(super) fn launch(application: &str) -> Result<(), RuntimeError> {
     #[cfg(target_os = "linux")]
@@ -35,7 +35,10 @@ pub(super) fn launch(application: &str) -> Result<(), RuntimeError> {
         _ => application,
     });
 
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map(|_| ())
         .map_err(|error| runtime_error(format!("Failed to open '{application}': {error}")))

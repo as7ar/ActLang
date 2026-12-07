@@ -1,16 +1,20 @@
-use std::collections::HashMap;
 use actlang_runtime::Value;
 use display_info::DisplayInfo;
+use std::collections::HashMap;
 
 use crate::runtime_error;
 
 pub(super) fn all() -> Result<Vec<DisplayInfo>, actlang_runtime::RuntimeError> {
-    DisplayInfo::all().map_err(|error| runtime_error(format!("Failed to retrieve display information: {error}")))
+    DisplayInfo::all()
+        .map_err(|error| runtime_error(format!("Failed to retrieve display information: {error}")))
 }
 
 pub(super) fn primary() -> Result<DisplayInfo, actlang_runtime::RuntimeError> {
     let displays = all()?;
-    displays.iter().find(|display| display.is_primary).cloned()
+    displays
+        .iter()
+        .find(|display| display.is_primary)
+        .cloned()
         .or_else(|| displays.into_iter().next())
         .ok_or_else(|| runtime_error("No displays are available"))
 }
@@ -23,8 +27,17 @@ pub(super) fn to_value(display: &DisplayInfo) -> Value {
     fields.insert("y".into(), Value::Integer(i64::from(display.y)));
     fields.insert("width".into(), Value::Integer(i64::from(display.width)));
     fields.insert("height".into(), Value::Integer(i64::from(display.height)));
-    fields.insert("scale_factor".into(), Value::Float(f64::from(display.scale_factor)));
-    fields.insert("refresh_rate".into(), Value::Float(f64::from(display.frequency)));
+    fields.insert(
+        "scale_factor".into(),
+        Value::Float(f64::from(display.scale_factor)),
+    );
+    fields.insert(
+        "refresh_rate".into(),
+        Value::Float(f64::from(display.frequency)),
+    );
     fields.insert("is_primary".into(), Value::Boolean(display.is_primary));
-    Value::Struct { name: "Display".into(), fields }
+    Value::Struct {
+        name: "Display".into(),
+        fields,
+    }
 }

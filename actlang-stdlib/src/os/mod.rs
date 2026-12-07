@@ -1,10 +1,16 @@
 mod focus;
 mod launch;
 
-use std::{thread, time::{Duration, Instant}};
-use actlang_runtime::{Interpreter, Value};
+use self::{
+    focus::{focus_window, window_exists},
+    launch::launch,
+};
 use crate::{expect_integer, expect_string, runtime_error};
-use self::{focus::{focus_window, window_exists}, launch::launch};
+use actlang_runtime::{Interpreter, Value};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
 pub fn register(interpreter: &mut Interpreter) {
     interpreter.register_function(vec!["os".into(), "open".into()], |arguments| {
@@ -16,18 +22,25 @@ pub fn register(interpreter: &mut Interpreter) {
         match arguments.first() {
             Some(Value::String(title)) => {
                 #[cfg(target_os = "linux")]
-                focus_window(|window_title, _| window_title.to_lowercase().contains(&title.to_lowercase()))?;
+                focus_window(|window_title, _| {
+                    window_title.to_lowercase().contains(&title.to_lowercase())
+                })?;
                 #[cfg(any(target_os = "windows", target_os = "macos"))]
                 focus_window(title, false)?;
             }
             Some(Value::Integer(value)) => {
-                let pid = u32::try_from(*value).map_err(|_| runtime_error("'pid' must be a positive process ID"))?;
+                let pid = u32::try_from(*value)
+                    .map_err(|_| runtime_error("'pid' must be a positive process ID"))?;
                 #[cfg(target_os = "linux")]
                 focus_window(|_, window_pid| window_pid == pid)?;
                 #[cfg(any(target_os = "windows", target_os = "macos"))]
                 focus_window(&pid.to_string(), true)?;
             }
-            _ => return Err(runtime_error("'os.focus' expects a window title or process ID")),
+            _ => {
+                return Err(runtime_error(
+                    "'os.focus' expects a window title or process ID",
+                ));
+            }
         }
         Ok(Value::Boolean(true))
     });
@@ -35,7 +48,9 @@ pub fn register(interpreter: &mut Interpreter) {
     interpreter.register_function(vec!["os".into(), "focus_title".into()], |arguments| {
         let title = expect_string(arguments, 0, "title")?;
         #[cfg(target_os = "linux")]
-        focus_window(|window_title, _| window_title.to_lowercase().contains(&title.to_lowercase()))?;
+        focus_window(|window_title, _| {
+            window_title.to_lowercase().contains(&title.to_lowercase())
+        })?;
         #[cfg(any(target_os = "windows", target_os = "macos"))]
         focus_window(title, false)?;
         Ok(Value::Boolean(true))

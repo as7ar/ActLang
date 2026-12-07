@@ -1,6 +1,6 @@
-use enigo::Button;
-use actlang_runtime::RuntimeError;
 use crate::runtime_error;
+use actlang_runtime::RuntimeError;
+use enigo::Button;
 
 pub(super) fn from_name(name: &str) -> Result<Button, RuntimeError> {
     match name.to_ascii_lowercase().as_str() {
