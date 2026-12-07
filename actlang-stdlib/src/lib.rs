@@ -1,8 +1,17 @@
+pub mod env;
+pub mod fs;
+pub mod io;
 pub mod keyboard;
+pub mod math;
 pub mod mouse;
 pub mod os;
+pub mod path;
+pub mod process;
+pub mod random;
 pub mod screen;
-mod shell;
+pub mod string;
+pub mod time;
+pub mod timer;
 
 use actlang_core::Span;
 use actlang_runtime::{Interpreter, RuntimeError, Value};
@@ -34,8 +43,19 @@ pub fn register(interpreter: &mut Interpreter) {
         for value in arguments { println!("{value}"); }
         Ok(Value::Null)
     });
+
+    env::register(interpreter);
+    fs::register(interpreter);
+    io::register(interpreter);
     keyboard::register(interpreter);
+    math::register(interpreter);
     mouse::register(interpreter);
     os::register(interpreter);
+    path::register(interpreter);
+    process::register(interpreter);
+    random::register(interpreter);
     screen::register(interpreter);
+    string::register(interpreter);
+    time::register(interpreter);
+    timer::register(interpreter);
 }
