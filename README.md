@@ -40,8 +40,8 @@ ActLang is organized as a Rust workspace.
 Clone the repository:
 
 ```bash
-git clone https://github.com/as7ar/GearLang.git
-cd GearLang
+git clone https://github.com/as7ar/ActLang.git
+cd ActLang
 ```
 
 Build the workspace:
@@ -137,6 +137,37 @@ The module cache location can be configured using the `ACTLANG_MODULE_CACHE` env
 
 If it is not configured, ActLang uses the platform's standard cache directory when available.
 
+## Desktop Automation
+
+The standard library exposes desktop automation modules directly:
+
+| Module | Functions |
+|---|---|
+| `keyboard` | `type_text(text)`, `press(key)`, `release(key)`, `click(key)` |
+| `mouse` | `move_to(x, y)`, `move_by(x, y)`, `click(button)`, `press(button)`, `release(button)`, `scroll(amount)`, `scroll_horizontal(amount)` |
+| `screen` | `count()`, `displays()`, `primary()`, `width()`, `height()` |
+
+Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
+
+`screen.displays()` returns an array of `Display` values. Each value provides `id`, `name`, `x`, `y`, `width`, `height`, `scale_factor`, `refresh_rate`, and `is_primary` fields. `screen.width()` and `screen.height()` refer to the primary display.
+
+```actlang
+keyboard.type_text("Hello from ActLang");
+keyboard.press("ctrl");
+keyboard.click("a");
+keyboard.release("ctrl");
+
+mouse.move_to(500, 300);
+mouse.click("left");
+mouse.scroll(-3);
+
+var width = screen.width();
+var height = screen.height();
+stdlib.println("Display: ", width, "x", height);
+```
+
+Input simulation depends on the host desktop environment and its permissions. Linux Wayland support is experimental and may require compositor or portal permissions.
+
 ## Runtime
 
 ActLang uses a Rust-based interpreter.
@@ -174,8 +205,8 @@ cargo build --workspace
 
 ## Roadmap
 
+- [x] Initial desktop automation APIs (keyboard, mouse, screen)
 - [ ] Expand standard library
-- [ ] Desktop automation APIs
 - [ ] Windows support
 - [ ] Runtime performance improvements
 - [ ] Additional language features

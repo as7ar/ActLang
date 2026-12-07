@@ -1,0 +1,15 @@
+keyboard.type_text("Hello from ActLang");
+keyboard.press("ctrl");
+keyboard.click("a");
+keyboard.release("ctrl");
+
+mouse.move_to(500, 300);
+mouse.click("left");
+
+var width = screen.width();
+var height = screen.height();
+stdlib.println("Primary display: ", width, "x", height);
+
+for display in screen.displays() {
+    stdlib.println(display.name, ": ", display.width, "x", display.height);
+}
