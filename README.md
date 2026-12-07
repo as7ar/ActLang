@@ -143,9 +143,19 @@ The standard library exposes desktop automation modules directly:
 | Module | Functions |
 |---|---|
 | `keyboard` | `type_text(text)`, `press(key)`, `release(key)`, `click(key)` |
-| `mouse` | `move_to(x, y)`, `move_by(x, y)`, `click(button)`, `press(button)`, `release(button)`, `scroll(amount)`, `scroll_horizontal(amount)` |
+| `mouse` | `move_to(x, y)`, `move_by(x, y)`, `click(button)`, `press(button)`, `release(button)`, `drag_to(x, y)`, `drag(start_x, start_y, end_x, end_y)`, `scroll(amount)`, `scroll_horizontal(amount)` |
 | `screen` | `count()`, `displays()`, `primary()`, `width()`, `height()` |
 | `os` | `open(application)`, `focus(value)`, `focus_title(title)`, `focus_process(pid)` |
+| `timer` | `sleep(ms)`, `now()`, `elapsed(start)` |
+| `time` | `unix()`, `unix_ms()` |
+| `math` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `sin`, `cos`, `tan`, `ln`, `log10`, `min`, `max`, `pow`, `atan2`, `clamp`, `pi`, `e` |
+| `string` | `len`, `contains`, `starts_with`, `ends_with`, `trim`, `lower`, `upper`, `replace`, `split`, `join`, `repeat` |
+| `fs` | `read`, `write`, `append`, `exists`, `is_file`, `is_dir`, `create_dir`, `remove`, `copy`, `rename`, `list` |
+| `path` | `join`, `parent`, `file_name`, `extension`, `exists`, `is_absolute`, `normalize` |
+| `env` | `get`, `set`, `remove`, `current_dir`, `set_current_dir` |
+| `process` | `id`, `run` |
+| `random` | `int(min, max)`, `float()`, `bool()` |
+| `io` | `read_line()`, `write(...)`, `eprintln(...)` |
 
 Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
 
@@ -170,6 +180,23 @@ mouse.scroll(-3);
 var width = screen.width();
 var height = screen.height();
 stdlib.println("Display: ", width, "x", height);
+```
+
+The general-purpose standard library also includes filesystem access, path utilities, environment variables, process execution, random values, string helpers, mathematical functions, standard input/output, wall-clock time, and monotonic timers.
+
+```actlang
+timer.sleep(500);
+var started = timer.now();
+var output = process.run("echo", ["Hello"]);
+stdlib.println(output.stdout);
+stdlib.println("Elapsed: ", timer.elapsed(started), " ms");
+
+fs.write("notes.txt", "ActLang");
+stdlib.println(fs.read("notes.txt"));
+stdlib.println(path.join(env.current_dir(), "notes.txt"));
+stdlib.println(math.sqrt(81));
+stdlib.println(string.upper("hello"));
+stdlib.println(random.int(1, 10));
 ```
 
 Window activation depends on the host desktop environment. On Linux, install `wmctrl`; it can only control windows exposed through X11/XWayland, not native Wayland windows. macOS may require Accessibility permission, and Windows may deny focus requests when the target process is elevated.
@@ -215,7 +242,7 @@ cargo build --workspace
 
 - [x] Initial desktop automation APIs (keyboard, mouse, screen)
 - [x] OS application launch and window activation
-- [ ] Expand standard library
+- [x] General-purpose standard library (math, strings, files, paths, environment, processes, random, time and timers)
 - [ ] Windows support
 - [ ] Runtime performance improvements
 - [ ] Additional language features
