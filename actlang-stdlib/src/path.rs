@@ -26,8 +26,7 @@ pub fn register(interpreter: &mut Interpreter) {
     interpreter.register_function(vec!["path".into(), "is_absolute".into()], |args| {
         Ok(Value::Boolean(Path::new(expect_string(args, 0, "path")?).is_absolute()))
     });
-    interpreter.register_function(vec!["path".into(), "normalize".into()], |args| {
-        let path = Path::new(expect_string(args, 0, "path")?);
-        Ok(Value::String(path.to_string_lossy().into_owned()))
+    interpreter.register_function(vec!["path".into(), "is_relative".into()], |args| {
+        Ok(Value::Boolean(Path::new(expect_string(args, 0, "path")?).is_relative()))
     });
 }
