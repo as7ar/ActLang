@@ -8,7 +8,10 @@ pub enum Value {
     String(String),
     Character(char),
     Null,
-    Struct { name: String, fields: HashMap<String, Value> },
+    Struct {
+        name: String,
+        fields: HashMap<String, Value>,
+    },
     Array(Vec<Value>),
 }
 

@@ -66,11 +66,21 @@ impl Environment {
             return Err(EnvironmentError::AlreadyDeclared(name));
         }
 
-        if ty.as_ref().is_some_and(|ty| !Self::matches_type(ty, &value)) {
+        if ty
+            .as_ref()
+            .is_some_and(|ty| !Self::matches_type(ty, &value))
+        {
             return Err(EnvironmentError::TypeMismatch(name));
         }
 
-        self.variables.insert(name, Variable { value, is_const, ty });
+        self.variables.insert(
+            name,
+            Variable {
+                value,
+                is_const,
+                ty,
+            },
+        );
         Ok(())
     }
 
@@ -105,7 +115,11 @@ impl Environment {
                 return Err(EnvironmentError::ConstantAssignment(name.into()));
             }
 
-            if variable.ty.as_ref().is_some_and(|ty| !Self::matches_type(ty, &value)) {
+            if variable
+                .ty
+                .as_ref()
+                .is_some_and(|ty| !Self::matches_type(ty, &value))
+            {
                 return Err(EnvironmentError::TypeMismatch(name.into()));
             }
             variable.value = value;
