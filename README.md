@@ -151,11 +151,12 @@ The standard library exposes desktop automation modules directly:
 | `math` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `sin`, `cos`, `tan`, `ln`, `log10`, `min`, `max`, `pow`, `atan2`, `clamp`, `pi`, `e` |
 | `string` | `len`, `contains`, `starts_with`, `ends_with`, `trim`, `lower`, `upper`, `replace`, `split`, `join`, `repeat` |
 | `fs` | `read`, `write`, `append`, `exists`, `is_file`, `is_dir`, `create_dir`, `remove`, `copy`, `rename`, `list` |
-| `path` | `join`, `parent`, `file_name`, `extension`, `exists`, `is_absolute`, `normalize` |
+| `path` | `join`, `parent`, `file_name`, `extension`, `exists`, `is_absolute`, `is_relative` |
 | `env` | `get`, `set`, `remove`, `current_dir`, `set_current_dir` |
 | `process` | `id`, `run` |
 | `random` | `int(min, max)`, `float()`, `bool()` |
 | `io` | `read_line()`, `write(...)`, `eprintln(...)` |
+| `json` | `parse(source)`, `stringify(value)`, `pretty(value)` |
 
 Keyboard keys accept names such as `ctrl`, `shift`, `alt`, `enter`, `escape`, arrow keys, `f1` through `f12`, or a single character. Mouse buttons accept `left`, `right`, `middle`, `back`, and `forward`.
 
@@ -197,6 +198,9 @@ stdlib.println(path.join(env.current_dir(), "notes.txt"));
 stdlib.println(math.sqrt(81));
 stdlib.println(string.upper("hello"));
 stdlib.println(random.int(1, 10));
+
+var data = json.parse("{\"enabled\":true}");
+stdlib.println(json.stringify(data));
 ```
 
 Window activation depends on the host desktop environment. On Linux, install `wmctrl`; it can only control windows exposed through X11/XWayland, not native Wayland windows. macOS may require Accessibility permission, and Windows may deny focus requests when the target process is elevated.
