@@ -1,6 +1,8 @@
 # ActLang
 
-ActLang is a lightweight interpreted programming language written in Rust, designed for desktop automation.
+[![ActLang CI](https://github.com/as7ar/ActLang/actions/workflows/ci.yml/badge.svg)](https://github.com/as7ar/ActLang/actions/workflows/ci.yml)
+
+ActLang is a programming language designed for desktop automation.
 
 The project aims to provide a simple and expressive language with familiar syntax, a modular structure, and an extensible runtime.
 
