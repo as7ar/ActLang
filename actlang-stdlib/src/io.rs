@@ -1,5 +1,5 @@
 use crate::runtime_error;
-use actlang_runtime::{Interpreter, RuntimeError, Value};
+use actlang_runtime::{Interpreter, Value};
 use std::io::{self, Write};
 
 pub fn register(interpreter: &mut Interpreter) {
