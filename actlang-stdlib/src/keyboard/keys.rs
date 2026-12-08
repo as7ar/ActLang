@@ -63,10 +63,16 @@ mod tests {
 
         for key in keys {
             #[cfg(target_os = "macos")]
-            assert!(from_name(key).is_err(), "{key} should be unsupported on macOS");
+            assert!(
+                from_name(key).is_err(),
+                "{key} should be unsupported on macOS"
+            );
 
             #[cfg(not(target_os = "macos"))]
-            assert!(from_name(key).is_ok(), "{key} should be supported on this platform");
+            assert!(
+                from_name(key).is_ok(),
+                "{key} should be supported on this platform"
+            );
         }
     }
 }
