@@ -824,7 +824,7 @@ impl Interpreter {
             target.push(segment);
         }
         let candidates = [
-            target.with_extension("gear"),
+            target.with_extension("act"),
             target.join("mod.act"),
             target.join("main.act"),
         ];
